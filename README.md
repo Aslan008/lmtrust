@@ -46,11 +46,18 @@ Three things keep a `PROVEN (UNSAT)` line worth trusting:
    disagrees, `prove` refuses to report anything and exits 2.
 3. **Explicit trust.** `prove` imports the spec files it discovers, so it will
    not do that without `--trust-specs`.
+4. **Bounds must fit the bit-width.** `verify_integer_bounds` rejects a range
+   that does not fit the declared width (and any negative lower bound). Without
+   that check `0 <= v <= 1000` at 8 bits is a truncated range, and an empty one
+   makes every query vacuously `UNSAT` — the tool would print "proven" for
+   something it never proved.
 
 It is not a general theorem prover: the variable types, bit-widths and bounds
 come from your spec, so the proof is only as complete as that description. A
 `SAT` answer is a concrete counterexample worth reading; `UNKNOWN` means the
-backend gave up and proves nothing.
+backend gave up and proves nothing. Arithmetic wraps at the declared width, and
+constants inside a condition are truncated to it too — `v > 300` at 8 bits is
+`v > 44`. That is bit-vector semantics, not Python's.
 
 ## Quick Example
 
@@ -198,6 +205,12 @@ lmtrust coverage <test_file.py> [--format markdown|json]
 # Verify: run mutmut on a module, report kill score
 lmtrust verify <module> [--tests-dir tests/] [--kill-threshold 0.5]
 
+# Measure: line coverage AND mutation score on one page, with a diagnosis.
+#   Two axes on purpose: coverage without a mutation score hides weak
+#   assertions; a mutation score without coverage hides untouched code.
+lmtrust measure <source.py> --tests tests/test_source.py [--mutations] \
+                [--format text|markdown|json] [-o report.md]
+
 # Audit: logic defects, inconsistencies, vulnerabilities (Mode B)
 #   With credentials: semantic LLM audit. Without: offline static heuristics.
 #   --offline forces the heuristic pass even when credentials are present.
@@ -310,7 +323,9 @@ Worth knowing before you rely on this:
   `heal`, `generate` and `run` send your source to an LLM endpoint. Their output
   is bounded by that model, not by the framework.
 - **The offline heuristics are a floor, not a substitute.** They catch defects
-  provable from the syntax tree. They cannot see a wrong business rule.
+  provable from the syntax tree, and follow taint across one function boundary —
+  one level, one file, no aliasing or field sensitivity. That is not CodeQL, and
+  it cannot see a wrong business rule.
 - **`prove` proves only what the spec states.** Variable types, bit-widths and
   bounds come from your spec; a `SAT` answer is a counterexample, `UNKNOWN`
   proves nothing.
