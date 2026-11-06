@@ -8,15 +8,10 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
-
 from lmtrust.analyze import (
     LLMProvider,
-    OpenAIProvider,
     PolishResult,
-    PolishSuggestion,
     polish_file,
-    polish_source,
 )
 from lmtrust.profiles import LanguageProfile, get_profile, detect_language
 

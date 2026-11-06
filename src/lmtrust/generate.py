@@ -15,19 +15,17 @@ import ast
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Callable, Optional
 
 from lmtrust.analyze import (
     AnalysisResult,
-    CallableProvider,
     LLMProvider,
     _strip_fences,
 )
 from lmtrust.coverage import CoverageMatrix
-from lmtrust.map import BlindSpot, BlindSpotReport, map_assumptions
+from lmtrust.map import BlindSpot, map_assumptions
 from lmtrust.sandbox import (
     PytestError,
-    PytestResult,
     format_errors_for_prompt,
     run_pytest_sandbox,
 )

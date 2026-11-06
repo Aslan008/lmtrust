@@ -13,13 +13,12 @@ from __future__ import annotations
 
 import difflib
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from lmtrust.analyze import (
     DiagnosticFinding,
-    DiagnosticKind,
     LLMProvider,
     OpenAIProvider,
     audit_file,

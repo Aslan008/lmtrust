@@ -565,7 +565,12 @@ class TestProveCommand:
     """Dogfood tests for Mode E: Formal Prove via CDCL SMT solver."""
 
     @pytest.mark.lmtrust(layer="L0", direction="D7")
-    def test_prove_no_spec_files(self, tmp_path):
+    def test_prove_no_spec_files(self, tmp_path, monkeypatch):
+        # The test asserts the "empty directory" path, not the presence of the
+        # solver: stub availability so it stays deterministic on every machine.
+        import lmtrust.cli as cli_mod
+        monkeypatch.setattr(cli_mod, "is_smt_available", lambda: True)
+
         runner = CliRunner()
         empty_dir = tmp_path / "empty_specs"
         empty_dir.mkdir()

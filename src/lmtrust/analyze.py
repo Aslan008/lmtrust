@@ -18,6 +18,11 @@ from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from typing import Any, Callable, Protocol, runtime_checkable
 
+# Imported explicitly (not via the package) so this stays acyclic: lmtrust/__init__
+# imports this module, and _meta imports nothing from lmtrust.
+from lmtrust._meta import PROJECT_URL as _PROJECT_URL
+from lmtrust._meta import __version__ as _PACKAGE_VERSION
+
 
 # ─── Exceptions ────────────────────────────────────────────────────────────────
 
@@ -225,8 +230,8 @@ class AuditResult:
                     "tool": {
                         "driver": {
                             "name": "LMTrust",
-                            "informationUri": "https://github.com/mshat/LMTrust",
-                            "version": "0.4.0",
+                            "informationUri": _PROJECT_URL,
+                            "version": _PACKAGE_VERSION,
                             "rules": list(rules_map.values()),
                         }
                     },
@@ -932,10 +937,26 @@ def audit_source(
     provider: LLMProvider | None = None,
     functions: list[str] | None = None,
     language: str = "python",
+    offline: bool = False,
 ) -> AuditResult:
-    """Audit source code for bugs, inconsistencies, and risks."""
-    if provider is None:
-        provider = OpenAIProvider()
+    """Audit source code for bugs, inconsistencies, and risks.
+
+    With ``provider=None`` (or ``offline=True``) the audit runs fully offline
+    against the static heuristics in :mod:`lmtrust.heuristics` instead of
+    raising because no LLM credentials are configured.
+    """
+    if offline or provider is None:
+        # Imported lazily: lmtrust.heuristics imports DiagnosticFinding from this
+        # module, so a top-level import here would be circular.
+        from lmtrust.heuristics import heuristic_audit
+
+        findings = heuristic_audit(
+            source,
+            filename=filename,
+            language=language,
+            functions=functions,
+        )
+        return AuditResult(source_file=filename, findings=findings)
 
     system_prompt = _AUDIT_SYSTEM_PROMPT
     user_prompt = _build_audit_user_prompt(source, filename, functions, language=language)
@@ -951,6 +972,7 @@ def audit_file(
     provider: LLMProvider | None = None,
     functions: list[str] | None = None,
     language: str = "python",
+    offline: bool = False,
 ) -> AuditResult:
     """Audit a source file for bugs, inconsistencies, and risks."""
     path = Path(path)
@@ -961,6 +983,7 @@ def audit_file(
         provider=provider,
         functions=functions,
         language=language,
+        offline=offline,
     )
 
 

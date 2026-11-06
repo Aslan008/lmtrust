@@ -10,7 +10,7 @@ The semantic parts (analyze, map, generate) remain the job of an LLM
 via SKILL.md — this framework does NOT replace them.
 """
 
-__version__ = "0.7.0"
+from lmtrust._meta import __version__  # noqa: F401  (public re-export)
 
 from lmtrust.coverage import CoverageMatrix, TestItem, analyze_coverage
 from lmtrust.verify import VerifyResult, run_mutmut, parse_mutmut_results
@@ -42,6 +42,7 @@ from lmtrust.audit import (
     write_audit_report,
     format_combined_sarif,
 )
+from lmtrust.heuristics import heuristic_audit
 from lmtrust.polish import (
     run_polish,
     format_polish_terminal,
@@ -119,6 +120,7 @@ __all__ = [
     "format_audit_terminal",
     "write_audit_report",
     "format_combined_sarif",
+    "heuristic_audit",
     "run_polish",
     "format_polish_terminal",
     "format_polish_diff",

@@ -19,14 +19,9 @@ from pathlib import Path
 import click
 
 from lmtrust.analyze import (
-    CallableProvider,
     OpenAIProvider,
     analyze_file,
-    analyze_source,
     audit_file,
-    audit_source,
-    polish_file,
-    polish_source,
 )
 from lmtrust.audit import (
     run_audit,
@@ -39,10 +34,7 @@ from lmtrust.polish import (
     format_polish_diff,
     write_polish_report,
 )
-from lmtrust.heal import (
-    heal_file,
-    HealResult,
-)
+from lmtrust.heal import heal_file
 from lmtrust.smt_solver import (
     is_smt_available,
     SMTResult,
@@ -53,7 +45,7 @@ from lmtrust.diff import (
     get_changed_functions,
 )
 from lmtrust.coverage import analyze_coverage
-from lmtrust.report import ScaffoldInfo, generate_report, write_report
+from lmtrust.report import ScaffoldInfo, generate_report
 from lmtrust.scaffold import scaffold_tests
 from lmtrust.verify import format_result, run_mutmut
 from lmtrust.profiles import get_profile, detect_language
@@ -881,6 +873,12 @@ def batch(
     default=None,
     help="Source language override (python, csharp, rust, cpp).",
 )
+@click.option(
+    "--offline", "offline",
+    is_flag=True,
+    default=False,
+    help="Force the LLM-free static heuristic audit (no API key needed).",
+)
 def audit_cmd(
     target,
     severity,
@@ -892,16 +890,21 @@ def audit_cmd(
     api_key,
     base_url,
     language,
+    offline,
 ):
     """Perform deep logic defect, inconsistency, and vulnerability audit."""
-    if not api_key and not base_url:
+    # No credentials is not an error: fall back to the offline static heuristics
+    # so the command is useful on a fresh install instead of exiting 1.
+    offline = offline or not (api_key or base_url)
+    if offline:
         click.secho(
-            "Error: OPENAI_API_KEY not set. Set it or use --base-url.",
-            fg="red", err=True,
+            "Note: no LLM credentials — running OFFLINE heuristic audit "
+            "(static AST checks). Pass --api-key/--base-url for the deep LLM audit.",
+            fg="yellow", err=True,
         )
-        sys.exit(1)
-
-    provider = OpenAIProvider(model=model, api_key=api_key, base_url=base_url)
+        provider = None
+    else:
+        provider = OpenAIProvider(model=model, api_key=api_key, base_url=base_url)
     profile = get_profile(language) if language else None
 
     functions = None
@@ -918,6 +921,7 @@ def audit_cmd(
         functions=functions,
         profile=profile,
         severity_filter=severity,
+        offline=offline,
     )
 
     fmt = report_format.lower()

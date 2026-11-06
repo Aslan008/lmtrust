@@ -8,16 +8,15 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
+from lmtrust._meta import PROJECT_URL as _PROJECT_URL
+from lmtrust._meta import __version__ as _PACKAGE_VERSION
 from lmtrust.analyze import (
     AuditResult,
-    DiagnosticFinding,
     DiagnosticKind,
     LLMProvider,
-    OpenAIProvider,
     audit_file,
-    audit_source,
 )
 from lmtrust.profiles import LanguageProfile, get_profile, detect_language
 
@@ -29,16 +28,19 @@ def run_audit(
     profile: LanguageProfile | None = None,
     severity_filter: str | None = None,
     recursive: bool = True,
+    offline: bool = False,
 ) -> list[AuditResult]:
     """Run audit on a file or directory.
 
     Args:
         target: File or directory path to audit.
-        provider: LLM provider instance (defaults to OpenAIProvider).
+        provider: LLM provider instance. When ``None`` (or ``offline=True``) the
+            audit runs offline using the static heuristics.
         functions: Optional function name list (only for single file target).
         profile: Optional LanguageProfile. If omitted, auto-detected.
         severity_filter: If specified, filter findings by severity (e.g. "HIGH").
         recursive: Whether to search directories recursively.
+        offline: Force the LLM-free heuristic audit even if a provider is given.
 
     Returns:
         List of AuditResult objects (one per analyzed file).
@@ -56,6 +58,7 @@ def run_audit(
             provider=provider,
             functions=functions,
             language=lang_profile.language,
+            offline=offline,
         )
         if severity_filter:
             sev = severity_filter.upper()
@@ -82,6 +85,7 @@ def run_audit(
                     file_path,
                     provider=provider,
                     language=lang_profile.language,
+                    offline=offline,
                 )
             except (UnicodeDecodeError, PermissionError):
                 continue
@@ -106,7 +110,6 @@ def format_audit_terminal(
     total_findings = sum(len(r.findings) for r in results)
     total_bugs = sum(len(r.bugs) for r in results)
     total_inconsistencies = sum(len(r.inconsistencies) for r in results)
-    total_smells = sum(len(r.smells) for r in results)
     total_high = sum(r.high_severity_count for r in results)
 
     lines: list[str] = []
@@ -187,8 +190,8 @@ def format_combined_sarif(results: list[AuditResult]) -> dict[str, Any]:
                 "tool": {
                     "driver": {
                         "name": "LMTrust",
-                        "informationUri": "https://github.com/mshat/LMTrust",
-                        "version": "0.4.0",
+                        "informationUri": _PROJECT_URL,
+                        "version": _PACKAGE_VERSION,
                         "rules": list(rules_map.values()),
                     }
                 },

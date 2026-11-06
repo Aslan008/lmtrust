@@ -121,7 +121,6 @@ class PythonProfile:
         self, source: str, line_numbers: list[int]
     ) -> list[str]:
         """Find which functions/methods contain the given line numbers."""
-        from lmtrust.diff import _collect_function_names
         try:
             tree = ast.parse(source)
         except SyntaxError:

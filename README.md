@@ -19,10 +19,24 @@ pip install lmtrust[hypothesis]
 pip install lmtrust[dev,analyze,hypothesis]
 ```
 
+### Optional runtime dependencies
+
+`pip install lmtrust` installs only `click`. Everything that needs more says so
+up front instead of failing halfway:
+
+| Command | Requirement | Without it |
+|---|---|---|
+| `audit` | an OpenAI-compatible endpoint (`--api-key`/`--base-url` or `OPENAI_API_KEY`) | falls back to **offline static heuristics** (AST checks; no PoC) |
+| `audit --offline` | — | always available |
+| `polish`, `heal`, `analyze`, `generate`, `run` | an OpenAI-compatible endpoint | exits with a clear `OPENAI_API_KEY not set` error — these are semantic operations with no offline substitute |
+| `prove` | the optional CDCL SMT solver. Set `LMTRUST_SMT_PATH` to the directory containing its `smt` module (or install it so `import smt` works) | reports `CDCL SMT solver not found` and exits — it never claims a proof it did not perform |
+| `verify` | `mutmut` (Python), `dotnet-stryker`, `cargo-mutants`, or `mull` on `PATH` | exits with the missing-tool error |
+
 ## Quick Example
 
 ```bash
 # 1. Audit logic, bugs, and inconsistencies (with PoC):
+#    Works offline — without an API key this falls back to static heuristics.
 lmtrust audit src/mymodule.py --severity high
 
 # 2. Code polish, contract hardening, and refactoring diff:
@@ -32,7 +46,8 @@ lmtrust polish src/mymodule.py --focus contracts --diff
 lmtrust heal src/mymodule.py --apply
 
 # 4. Formally prove invariants & equivalence via CDCL SMT Solver (Mode E):
-lmtrust prove examples/ --threads 8 --bits 32
+#    Needs the optional solver: point LMTRUST_SMT_PATH at its directory.
+LMTRUST_SMT_PATH=/path/to/solver lmtrust prove examples/ --threads 8 --bits 32
 
 # 5. Run full test generation pipeline on a source file:
 lmtrust run src/mymodule.py --base-url http://localhost:11434/v1 --model qwen2.5-coder:7b
@@ -162,6 +177,12 @@ lmtrust coverage <test_file.py> [--format markdown|json]
 # Verify: run mutmut on a module, report kill score
 lmtrust verify <module> [--tests-dir tests/] [--kill-threshold 0.5]
 
+# Audit: logic defects, inconsistencies, vulnerabilities (Mode B)
+#   With credentials: semantic LLM audit. Without: offline static heuristics.
+#   --offline forces the heuristic pass even when credentials are present.
+lmtrust audit <file_or_dir> [--severity high] [--offline] \
+              [--format text|markdown|json|sarif] [-o report.sarif]
+
 # Analyze: extract assumptions and invariants via LLM (Step 1)
 #   Requires OPENAI_API_KEY or --base-url. Install: pip install lmtrust[analyze]
 lmtrust analyze <file.py> [--model gpt-4o-mini] [--format markdown|json] [--output report.md]
@@ -284,6 +305,19 @@ pip install lmtrust[hypothesis]
 # Полный набор для разработки:
 pip install lmtrust[dev,analyze,hypothesis]
 ```
+
+### Опциональные зависимости времени выполнения
+
+`pip install lmtrust` ставит только `click`. Всё остальное требует явного
+источника и говорит об этом сразу, а не падает на середине:
+
+| Команда | Что нужно | Если нет |
+|---|---|---|
+| `audit` | OpenAI-совместимый endpoint (`--api-key`/`--base-url` или `OPENAI_API_KEY`) | уходит в **оффлайн-эвристики** (проверки по AST; без PoC) |
+| `audit --offline` | — | доступна всегда |
+| `polish`, `heal`, `analyze`, `generate`, `run` | OpenAI-совместимый endpoint | завершается понятной ошибкой `OPENAI_API_KEY not set` — это семантические операции, оффлайн-замены нет |
+| `prove` | опциональный CDCL SMT-солвер. `LMTRUST_SMT_PATH` указывает на каталог с модулем `smt` (либо солвер должен импортироваться как `smt`) | сообщает `CDCL SMT solver not found` и выходит — никогда не выдаёт доказательство, которого не выполнял |
+| `verify` | `mutmut` (Python), `dotnet-stryker`, `cargo-mutants` или `mull` в `PATH` | выходит с ошибкой об отсутствующем инструменте |
 
 ## Быстрый пример
 

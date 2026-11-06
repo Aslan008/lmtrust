@@ -1,0 +1,514 @@
+"""heuristics.py — offline, LLM-free static audit fallback.
+
+`lmtrust audit` used to abort with ``OPENAI_API_KEY not set`` — the headline
+command of the package could not run at all on a fresh install. This module
+gives it an honest floor: a deliberately conservative set of AST checks for
+Python plus lightweight textual checks for the other supported languages.
+
+Everything here is mechanical and provable from the source alone. It is not a
+replacement for the semantic LLM audit — it is what the tool can honestly say
+without a model.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+
+from lmtrust.analyze import DiagnosticFinding, DiagnosticKind
+
+# A pathological file should not produce an unbounded report.
+MAX_FINDINGS = 200
+
+_DANGEROUS_BUILTINS = frozenset({"eval", "exec", "compile", "__import__"})
+_SUBPROCESS_FUNCS = frozenset(
+    {"call", "run", "Popen", "check_output", "check_call", "getoutput", "getstatusoutput"}
+)
+_MUTABLE_FACTORIES = frozenset({"list", "dict", "set", "bytearray", "defaultdict"})
+
+
+def _mk(
+    kind: str,
+    title: str,
+    function: str,
+    line: int,
+    description: str,
+    poc: str,
+    layer: str,
+    direction: str,
+    severity: str,
+    action: str = "test",
+) -> DiagnosticFinding:
+    return DiagnosticFinding(
+        kind=kind,
+        title=title,
+        function=function,
+        line=line,
+        description=description,
+        poc_scenario=poc,
+        suggested_layer=layer,
+        suggested_direction=direction,
+        severity=severity,
+        suggested_action=action,
+    )
+
+
+def _is_literal_zero(node: ast.AST) -> bool:
+    """True for the literal ``0`` / ``0.0`` (but not for ``False``)."""
+    if not isinstance(node, ast.Constant):
+        return False
+    value = node.value
+    if isinstance(value, bool) or not isinstance(value, (int, float, complex)):
+        return False
+    return value == 0
+
+
+def _function_returns(fn: ast.AST) -> tuple[bool, bool]:
+    """Return (has_return_with_value, has_bare_return) for one function scope.
+
+    Nested functions and classes are skipped: their returns are their own.
+    """
+    has_value = False
+    has_bare = False
+    stack = list(ast.iter_child_nodes(fn))
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            continue
+        if isinstance(node, ast.Return):
+            if node.value is None:
+                has_bare = True
+            else:
+                has_value = True
+        stack.extend(ast.iter_child_nodes(node))
+    return has_value, has_bare
+
+
+class _HeuristicVisitor(ast.NodeVisitor):
+    """Collects findings that are unambiguous from the AST alone."""
+
+    def __init__(self) -> None:
+        self.findings: list[DiagnosticFinding] = []
+        self._scopes: list[str] = ["<module>"]
+
+    # ── helpers ──────────────────────────────────────────────────────────────
+
+    @property
+    def _fn(self) -> str:
+        return self._scopes[-1]
+
+    def _add(self, *args, **kwargs) -> None:
+        if len(self.findings) >= MAX_FINDINGS:
+            return
+        self.findings.append(_mk(*args, **kwargs))
+
+    # ── scope tracking ───────────────────────────────────────────────────────
+
+    def _enter(self, node) -> None:
+        self._scopes.append(getattr(node, "name", "<lambda>"))
+
+    def _leave(self) -> None:
+        self._scopes.pop()
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        self._enter(node)
+        self._check_mutable_defaults(node)
+        self._check_inconsistent_returns(node)
+        self.generic_visit(node)
+        self._leave()
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        self.visit_FunctionDef(node)  # type: ignore[arg-type]
+
+    # ── checks ───────────────────────────────────────────────────────────────
+
+    def _check_mutable_defaults(self, node: ast.FunctionDef) -> None:
+        defaults = list(node.args.defaults) + [
+            d for d in node.args.kw_defaults if d is not None
+        ]
+        for default in defaults:
+            is_mutable = isinstance(default, (ast.List, ast.Dict, ast.Set))
+            if not is_mutable and isinstance(default, ast.Call):
+                func = default.func
+                is_mutable = isinstance(func, ast.Name) and func.id in _MUTABLE_FACTORIES
+            if is_mutable:
+                self._add(
+                    DiagnosticKind.LOGIC_BUG,
+                    "Mutable default argument is shared between calls",
+                    self._fn,
+                    getattr(default, "lineno", node.lineno),
+                    "The default value is created once, at function definition time, "
+                    "and reused by every call that omits the argument. Mutating it "
+                    "leaks state from one call into the next.",
+                    f"{node.name}()  # call twice, mutate the result, observe leakage",
+                    "L5",
+                    "D2",
+                    "HIGH",
+                    "patch",
+                )
+
+    def _check_inconsistent_returns(self, node: ast.FunctionDef) -> None:
+        has_value, has_bare = _function_returns(node)
+        if has_value and has_bare:
+            self._add(
+                DiagnosticKind.INCONSISTENCY,
+                "Function returns a value on some paths and None on others",
+                self._fn,
+                node.lineno,
+                "Callers cannot distinguish 'no result' from 'not applicable'. "
+                "A missing branch makes the function silently return None.",
+                f"result = {node.name}(...)  # trigger the branch without a return",
+                "L1",
+                "D2",
+                "MEDIUM",
+            )
+
+    def visit_BinOp(self, node: ast.BinOp) -> None:
+        if isinstance(node.op, (ast.Div, ast.FloorDiv, ast.Mod)) and _is_literal_zero(node.right):
+            self._add(
+                DiagnosticKind.LOGIC_BUG,
+                "Division by literal zero",
+                self._fn,
+                node.lineno,
+                "The divisor is a hardcoded zero, so this expression always raises "
+                "ZeroDivisionError (or produces inf/nan for floats).",
+                "call the enclosing function — it raises ZeroDivisionError",
+                "L4",
+                "D1",
+                "HIGH",
+                "patch",
+            )
+        self.generic_visit(node)
+
+    def visit_ExceptHandler(self, node: ast.ExceptHandler) -> None:
+        if node.type is None:
+            self._add(
+                DiagnosticKind.INCONSISTENCY,
+                "Bare except swallows every exception",
+                self._fn,
+                node.lineno,
+                "A bare 'except:' also catches KeyboardInterrupt and SystemExit, "
+                "hiding shutdown and debugging signals.",
+                "press Ctrl+C while the guarded block runs — it is ignored",
+                "L4",
+                "D4",
+                "HIGH",
+                "patch",
+            )
+        elif len(node.body) == 1 and isinstance(node.body[0], ast.Pass):
+            self._add(
+                DiagnosticKind.CODE_SMELL,
+                "Exception silently swallowed by 'pass'",
+                self._fn,
+                node.lineno,
+                "The handler discards the exception without logging or re-raising, "
+                "so failures disappear from the operator's view.",
+                "force the guarded call to raise — nothing is reported",
+                "L9",
+                "D4",
+                "MEDIUM",
+            )
+        self.generic_visit(node)
+
+    def visit_Compare(self, node: ast.Compare) -> None:
+        for op, comparator in zip(node.ops, node.comparators):
+            if not isinstance(op, (ast.Eq, ast.NotEq)):
+                continue
+            literal = isinstance(comparator, ast.Constant) and (
+                comparator.value is None or isinstance(comparator.value, bool)
+            )
+            if not literal:
+                continue
+            self._add(
+                DiagnosticKind.INCONSISTENCY,
+                "Identity compared with '==' instead of 'is'",
+                self._fn,
+                node.lineno,
+                "Comparing against None/True/False with '==' invokes __eq__, which "
+                "overloaded types (numpy arrays, ORM proxies) may redefine.",
+                "pass an object whose __eq__ returns a non-bool and observe the branch",
+                "L1",
+                "D7",
+                "LOW",
+            )
+
+    def visit_Assert(self, node: ast.Assert) -> None:
+        self._add(
+            DiagnosticKind.INCONSISTENCY,
+            "'assert' used as a runtime guard",
+            self._fn,
+            node.lineno,
+            "Assertions are removed when Python runs with -O, so this check "
+            "silently disappears in optimised deployments.",
+            "run the module with 'python -O' and re-trigger the condition",
+            "L1",
+            "D4",
+            "MEDIUM",
+            "patch",
+        )
+        self.generic_visit(node)
+
+    def visit_While(self, node: ast.While) -> None:
+        is_forever = isinstance(node.test, ast.Constant) and node.test.value is True
+        if is_forever:
+            escapes = any(
+                isinstance(n, (ast.Break, ast.Return, ast.Raise)) for n in ast.walk(node)
+            )
+            if not escapes:
+                self._add(
+                    DiagnosticKind.CODE_SMELL,
+                    "'while True' without any exit path",
+                    self._fn,
+                    node.lineno,
+                    "The loop has no break, return or raise inside it, so the "
+                    "enclosing function can never return.",
+                    "call the enclosing function — it never returns",
+                    "L8",
+                    "D2",
+                    "MEDIUM",
+                )
+        self.generic_visit(node)
+
+    def visit_Call(self, node: ast.Call) -> None:
+        func = node.func
+        if isinstance(func, ast.Name) and func.id in _DANGEROUS_BUILTINS:
+            self._add(
+                DiagnosticKind.VULNERABILITY,
+                f"Dynamic code execution via '{func.id}()'",
+                self._fn,
+                node.lineno,
+                "Evaluating a string as code lets any upstream input become "
+                "arbitrary code execution.",
+                f"{func.id}('<untrusted input>')",
+                "L4",
+                "D8",
+                "HIGH",
+                "patch",
+            )
+        elif isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+            module = func.value.id
+            if module == "os" and func.attr in {"system", "popen"}:
+                self._add(
+                    DiagnosticKind.VULNERABILITY,
+                    f"Shell command construction via 'os.{func.attr}()'",
+                    self._fn,
+                    node.lineno,
+                    "The command string goes through the shell, so any interpolated "
+                    "input can inject additional commands.",
+                    f"os.{func.attr}('ls ' + user_input)",
+                    "L4",
+                    "D8",
+                    "HIGH",
+                    "patch",
+                )
+            elif module == "subprocess" and func.attr in _SUBPROCESS_FUNCS:
+                shell_true = any(
+                    kw.arg == "shell"
+                    and isinstance(kw.value, ast.Constant)
+                    and kw.value.value is True
+                    for kw in node.keywords
+                )
+                if shell_true:
+                    self._add(
+                        DiagnosticKind.VULNERABILITY,
+                        "subprocess call with shell=True",
+                        self._fn,
+                        node.lineno,
+                        "Passing shell=True routes arguments through /bin/sh, so "
+                        "interpolated input becomes shell syntax.",
+                        f"subprocess.{func.attr}(f'git log {{branch}}', shell=True)",
+                        "L4",
+                        "D8",
+                        "HIGH",
+                        "patch",
+                    )
+            elif module == "pickle" and func.attr in {"load", "loads"}:
+                self._add(
+                    DiagnosticKind.VULNERABILITY,
+                    "Unpickling data executes arbitrary code",
+                    self._fn,
+                    node.lineno,
+                    "pickle can call any importable callable while deserialising, "
+                    "so it must never process untrusted bytes.",
+                    f"pickle.{func.attr}(untrusted_bytes)",
+                    "L4",
+                    "D8",
+                    "HIGH",
+                    "refactor",
+                )
+            elif module == "yaml" and func.attr == "load":
+                safe_loader = any(kw.arg == "Loader" for kw in node.keywords)
+                if not safe_loader:
+                    self._add(
+                        DiagnosticKind.VULNERABILITY,
+                        "yaml.load() without an explicit safe Loader",
+                        self._fn,
+                        node.lineno,
+                        "Without SafeLoader, PyYAML honours application-specific "
+                        "tags that can instantiate arbitrary Python objects.",
+                        "yaml.load(untrusted_yaml)",
+                        "L4",
+                        "D8",
+                        "HIGH",
+                        "patch",
+                    )
+        self.generic_visit(node)
+
+    def generic_visit(self, node: ast.AST) -> None:
+        body = getattr(node, "body", None)
+        if isinstance(body, list) and body and all(isinstance(s, ast.stmt) for s in body):
+            self._check_unreachable(body)
+        super().generic_visit(node)
+
+    def _check_unreachable(self, body: list[ast.stmt]) -> None:
+        terminated_at: ast.stmt | None = None
+        for stmt in body:
+            if terminated_at is not None:
+                if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    terminated_at = None
+                    continue
+                self._add(
+                    DiagnosticKind.CODE_SMELL,
+                    "Unreachable code after a terminating statement",
+                    self._fn,
+                    stmt.lineno,
+                    "Control flow has already left the block, so this statement "
+                    "can never execute. It is usually a leftover from an edit.",
+                    "run the function — this line is never reached",
+                    "L9",
+                    "D2",
+                    "MEDIUM",
+                )
+                return
+            if isinstance(stmt, (ast.Return, ast.Raise, ast.Continue, ast.Break)):
+                terminated_at = stmt
+
+
+# ── Language-agnostic textual checks ─────────────────────────────────────────
+
+_TODO_RE = re.compile(r"\b(TODO|FIXME|XXX|HACK)\b")
+_DIV_ZERO_RE = re.compile(r"/[ \t]*0+(?![0-9.])")
+_INLINE_COMMENT_RE = re.compile(r"(//|--|/\*)")
+
+
+def _line_of(source: str, index: int) -> int:
+    return source.count("\n", 0, index) + 1
+
+
+def _textual_checks(source: str, filename: str) -> list[DiagnosticFinding]:
+    """Very low-noise scan that works for any supported language."""
+    findings: list[DiagnosticFinding] = []
+    for match in _TODO_RE.finditer(source):
+        if len(findings) >= MAX_FINDINGS:
+            break
+        findings.append(
+            _mk(
+                DiagnosticKind.CODE_SMELL,
+                f"Unresolved {match.group(1)} marker",
+                "<module>",
+                _line_of(source, match.start()),
+                f"The source still carries a {match.group(1)} marker, which usually "
+                "means incomplete work was shipped.",
+                "grep the file for the marker",
+                "L9",
+                "D10",
+                "LOW",
+            )
+        )
+
+    if filename.endswith(".py"):
+        return findings  # the AST pass already covers division by zero
+
+    for line_no, line in enumerate(source.splitlines(), 1):
+        if len(findings) >= MAX_FINDINGS:
+            break
+        comment = _INLINE_COMMENT_RE.search(line)
+        code_part = line[: comment.start()] if comment else line
+        for match in _DIV_ZERO_RE.finditer(code_part):
+            if match.start() > 0 and code_part[match.start() - 1] in "/*":
+                continue  # part of // or /* or a path separator
+            findings.append(
+                _mk(
+                    DiagnosticKind.LOGIC_BUG,
+                    "Division by literal zero",
+                    "<module>",
+                    line_no,
+                    "The divisor is a hardcoded zero, so this expression cannot "
+                    "produce a meaningful value.",
+                    "evaluate the expression — it divides by zero",
+                    "L4",
+                    "D1",
+                    "HIGH",
+                    "patch",
+                )
+            )
+            break
+    return findings
+
+
+# ── Public API ───────────────────────────────────────────────────────────────
+
+
+def heuristic_audit(
+    source: str,
+    filename: str = "<unknown>",
+    language: str = "python",
+    functions: list[str] | None = None,
+) -> list[DiagnosticFinding]:
+    """Audit ``source`` without an LLM and return the findings.
+
+    Args:
+        source: The code to inspect.
+        filename: Used for language detection and reported in fallbacks.
+        language: ``"python"`` triggers the AST pass; other languages get the
+            textual checks only.
+        functions: If given, keep only findings attributed to those functions.
+
+    Returns:
+        A list of ``DiagnosticFinding``, ordered by line number.
+    """
+    if not isinstance(source, str):
+        raise TypeError(f"source must be a string, got {type(source).__name__}")
+
+    findings: list[DiagnosticFinding] = []
+    is_python = language == "python" or filename.endswith((".py", ".pyi"))
+
+    if is_python:
+        try:
+            tree = ast.parse(source, filename=filename)
+        except SyntaxError as exc:
+            return [
+                _mk(
+                    DiagnosticKind.LOGIC_BUG,
+                    "File does not parse",
+                    "<module>",
+                    exc.lineno or 1,
+                    f"The source cannot be parsed as Python: {exc.msg}. No further "
+                    "static analysis is possible until this is fixed.",
+                    "import the module — it raises SyntaxError",
+                    "L0",
+                    "D4",
+                    "HIGH",
+                    "patch",
+                )
+            ]
+        visitor = _HeuristicVisitor()
+        visitor.visit(tree)
+        findings.extend(visitor.findings)
+
+    findings.extend(_textual_checks(source, filename))
+
+    if functions:
+        allowed = set(functions)
+        findings = [f for f in findings if f.function in allowed]
+
+    # Deduplicate identical (kind, title, line) triples, then order by line.
+    seen: set[tuple[str, str, int]] = set()
+    unique: list[DiagnosticFinding] = []
+    for finding in sorted(findings, key=lambda f: (f.line, f.title)):
+        key = (finding.kind, finding.title, finding.line)
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(finding)
+    return unique[:MAX_FINDINGS]

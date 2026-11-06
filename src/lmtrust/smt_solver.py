@@ -24,27 +24,29 @@ def _is_valid_cdcl_smt(mod: Any) -> bool:
 
 
 def _get_smt_paths() -> list[Path]:
-    """Return list of candidate directories containing the `smt` module."""
-    raw_candidates: list[Path] = []
-    
-    # 1. Environment variable override
-    env_path = os.environ.get("LMTRUST_SMT_PATH")
-    if env_path:
-        raw_candidates.append(Path(env_path))
+    """Return candidate directories that may contain the optional `smt` solver.
 
-    # 2. Known local default location (Physics-CDCL P = PN project)
-    user_desktop = Path.home() / "Desktop"
-    raw_candidates.append(user_desktop / "P = PN")
-    raw_candidates.append(Path("C:/Users/mshat/Desktop/P = PN"))
-
+    Only ``LMTRUST_SMT_PATH`` is honoured — one or more directories separated by
+    ``os.pathsep``. No machine-specific location is baked into the source: a
+    developer's local checkout must not be the reason `prove` works. Without the
+    variable the solver is expected to be importable normally (installed package
+    or on ``PYTHONPATH``); otherwise `prove` degrades to an honest ``UNKNOWN``.
+    """
+    raw = os.environ.get("LMTRUST_SMT_PATH", "")
     seen: set[str] = set()
     result: list[Path] = []
-    for p in raw_candidates:
-        if p.exists():
-            resolved = str(p.resolve())
-            if resolved not in seen:
-                seen.add(resolved)
-                result.append(p)
+
+    for chunk in raw.split(os.pathsep):
+        chunk = chunk.strip().strip('"').strip("'")
+        if not chunk:
+            continue
+        candidate = Path(chunk).expanduser()
+        if not candidate.is_dir():
+            continue
+        resolved = str(candidate.resolve())
+        if resolved not in seen:
+            seen.add(resolved)
+            result.append(candidate)
     return result
 
 
