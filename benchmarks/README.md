@@ -27,9 +27,44 @@ python benchmarks/run_benchmark.py --scan src/lmtrust    # noise on real code
 The exit code is non-zero when a gate is violated, so it runs in CI and in the
 test suite (`tests/test_benchmark_corpus.py`).
 
+## Noise on code the rules were not written against
+
+The corpus above cannot tell you whether the rules are usable on ordinary,
+correct code. `scan_external.py` measures exactly that:
+
+```bash
+python benchmarks/scan_external.py                     # installed third-party packages
+python benchmarks/scan_external.py --path <dir> --exclude scratch
+```
+
+| target | lines | findings | per KLOC | HIGH | MEDIUM | LOW |
+|---|---|---|---|---|---|---|
+| 7 third-party packages (click, coverage, hypothesis, pluggy, packaging, requests, pygments) | 219 369 | 428 | 1.95 | 2 | 279 | 147 |
+| a 333k-line production codebase (LMTrust's own caller) | 333 164 | 718 | 2.16 | 36 | 57 | 625 |
+
+Before these measurements the same scan produced **4.23 per KLOC** (929 findings).
+What changed, and why:
+
+* `assert` used as a runtime guard is only reported when it validates a
+  *parameter*. Firing on internal invariants (`assert self._value >= 0`) produced
+  635 findings on 219k lines — 2.9 per KLOC of noise.
+* TODO/XXX/FIXME/HACK markers are opt-in (`include_markers=True`). They are not
+  defects and contributed 115 findings.
+* `os.system('ls -la')` with a fixed literal argument is no longer reported:
+  there is nothing to inject into.
+* `eval`/`exec`/`compile` dropped from HIGH to MEDIUM, matching Bandit
+  (B102/B307); a coverage tool legitimately compiles and executes code.
+* `except ...: pass` dropped from MEDIUM to LOW, matching Bandit's
+  `try_except_pass`. It is the single most common finding on real code (625 of
+  718 on the large codebase) and is usually deliberate best-effort cleanup.
+
+Read the HIGH column: on third-party code it is 2 findings in 219k lines. On the
+production codebase the 36 HIGH findings are worth a human look — 22 of them are
+`os.system` with a constructed command.
+
 ## Current numbers
 
-Corpus (24 cases, 7 clean controls):
+Corpus (31 cases, 11 clean controls):
 
 | metric | value |
 |---|---|
@@ -69,11 +104,15 @@ The honest signals are the two secondary ones:
 Not more rules, but an independent corpus:
 
 1. Run against real bug datasets (Defects4J, BugsInPy) and report how many known
-   defects are found **before** the fix.
-2. Report the false-positive rate on a large codebase the rules were not written
-   against.
+   defects are found **before** the fix. Not done yet: `soarsmu/BugsInPy` is
+   reachable and its per-bug `bug_patch.txt` gives the ground-truth line range,
+   but the run was not completed.
+2. ~~Report the false-positive rate on a large codebase the rules were not
+   written against.~~ Done — see "Noise on code the rules were not written
+   against" above.
 3. Compare against baselines (mutation testing, coverage-guided fuzzing,
    hypothesis) on the same defects.
 
-Until then, treat precision/recall here as "the rules do what they claim", not
-"the tool finds real bugs".
+Until item 1 exists, treat precision/recall here as "the rules do what they
+claim" and the noise rate as "they will not drown you". Neither is evidence that
+the tool finds real bugs.

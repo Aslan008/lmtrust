@@ -108,9 +108,28 @@ def test_nested_definition_after_return_is_not_unreachable_noise():
     assert heuristic_audit(source, "a.py") == []
 
 
-def test_assert_used_as_guard():
+def test_assert_used_to_validate_a_parameter():
     source = "def f(x):\n    assert x > 0\n    return x\n"
-    assert "'assert' used as a runtime guard" in titles(source)
+    assert "'assert' used to validate a parameter" in titles(source)
+
+
+def test_assert_on_internal_state_is_not_reported():
+    """An assert on `self` is a debugging invariant, the idiomatic use.
+
+    Flagging those produced 635 findings on 219k lines of third-party code —
+    2.9 per KLOC of noise, and the reason the rule no longer fires on them.
+    """
+    source = (
+        "class Counter:\n"
+        "    def bump(self):\n"
+        "        assert self._value >= 0\n"
+        "        self._value += 1\n"
+    )
+    assert "'assert' used to validate a parameter" not in titles(source)
+
+
+def test_assert_at_module_level_is_not_reported():
+    assert titles("assert 1 + 1 == 2\n") == []
 
 
 # ── Context-sensitive rules: `assert` in test code is not a defect ──────────
@@ -123,7 +142,7 @@ ASSERT_SOURCE = (
 
 
 def test_assert_is_flagged_in_library_code():
-    assert "'assert' used as a runtime guard" in titles(
+    assert "'assert' used to validate a parameter" in titles(
         ASSERT_SOURCE, filename="src/bank.py"
     )
 
@@ -150,8 +169,10 @@ def test_assert_exemption_is_file_based_not_name_based():
     Keying the exemption on a function name starting with `test` would hide real
     assert-guards in library code, so the rule looks at the file path only.
     """
-    source = "def test_connection():\n    assert port > 0\n"
-    assert "'assert' used as a runtime guard" in titles(source, filename="src/net.py")
+    source = "def test_connection(port):\n    assert port > 0\n"
+    assert "'assert' used to validate a parameter" in titles(
+        source, filename="src/net.py"
+    )
 
 
 def test_while_true_without_exit():
@@ -175,9 +196,16 @@ def test_consistent_returns_are_not_flagged():
 
 
 @pytest.mark.parametrize("call", ["eval('1+1')", "exec('x=1')", "__import__('os')"])
-def test_dynamic_execution_is_a_vulnerability(call):
+def test_dynamic_execution_is_flagged_for_review(call):
+    """MEDIUM, like Bandit B102/B307, not HIGH.
+
+    Measured on third-party code a coverage tool legitimately compiles and
+    execs; rating that HIGH teaches readers to ignore the rule. The HIGH rating
+    is reserved for the taint pass, which proves a source→sink flow.
+    """
     found = heuristic_audit(f"def f():\n    return {call}\n", "a.py")
-    assert found[0].kind == DiagnosticKind.VULNERABILITY
+    assert found[0].kind == DiagnosticKind.CODE_SMELL
+    assert found[0].severity == "MEDIUM"
     assert "Dynamic code execution" in found[0].title
 
 
@@ -251,8 +279,19 @@ def test_clean_python_source_has_no_findings():
 # ── Language-agnostic textual pass ───────────────────────────────────────────
 
 
-def test_todo_marker_is_reported():
-    found = heuristic_audit("def f():\n    # TODO: handle this\n    return 1\n", "a.py")
+def test_markers_are_off_by_default():
+    """TODO/XXX/FIXME are not defects; on 219k lines of third-party code they
+    added 115 findings to the noise floor for no actionable value."""
+    source = "def f():\n    # TODO: handle this\n    return 1\n"
+    assert heuristic_audit(source, "a.py") == []
+
+
+def test_marker_is_reported_when_opted_in():
+    found = heuristic_audit(
+        "def f():\n    # TODO: handle this\n    return 1\n",
+        "a.py",
+        include_markers=True,
+    )
     assert [f.title for f in found] == ["Unresolved TODO marker"]
     assert found[0].severity == "LOW"
 
@@ -293,6 +332,20 @@ def test_syntax_error_is_reported_instead_of_crashing():
     assert len(found) == 1
     assert found[0].title == "File does not parse"
     assert found[0].severity == "HIGH"
+
+
+def test_deeply_nested_source_does_not_crash_the_scanner():
+    """A generated file with a huge nested expression must not abort the scan.
+
+    Found by scanning a real codebase: sympy's resolvent_lookup.py overflows the
+    recursive AST walk with RecursionError. Crashing the whole audit on one
+    pathological file is unacceptable, so the file is reported as unanalysed —
+    visibly, rather than silently counted as clean.
+    """
+    source = "x = " + " + ".join(["1"] * 5000) + "\n"
+    found = heuristic_audit(source, "deep.py")
+    assert [f.title for f in found] == ["File too deeply nested to analyse"]
+    assert "not a clean result" in found[0].description or found[0].severity == "LOW"
 
 
 def test_function_filter_keeps_only_requested_scope():

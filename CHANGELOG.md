@@ -28,6 +28,10 @@ This version is not on PyPI yet; `pip install lmtrust` currently resolves to
   `LMTRUST_TRUST_SPECS=1`).
 - **`benchmarks/`** with a ground-truth corpus, a precision/recall runner, a
   false-positive control group and a findings-per-KLOC scan of real code.
+- **`benchmarks/scan_external.py`** measures the noise rate on code the rules
+  were never written against (installed third-party packages, or any directory).
+  Vendored trees are skipped, and findings are reported by severity — the HIGH
+  count is the number that matters, not the total.
 - **`lmtrust measure`** reports line coverage *and* mutation score together and
   diagnoses the gap between them ("coverage without assertions"). A single axis
   hides half of the tool's own weakness.
@@ -73,7 +77,24 @@ This version is not on PyPI yet; `pip install lmtrust` currently resolves to
   question — a truncated range, or the empty set, which makes every query
   vacuously `UNSAT` and prints "proven" for something never proved.
 - The `assert` rule is exempt in test files: it fired 3119 times on this
-  project's own suite, where `assert` is the primary idiom.
+  project's own suite, where `assert` is the primary idiom. It also no longer
+  fires on internal invariants — only when it validates a parameter, which is
+  the case where its disappearance under `-O` actually matters. Measured on
+  third-party code the old behaviour produced 635 findings in 219k lines.
+- TODO/XXX/FIXME/HACK markers are opt-in (`include_markers=True`). They are not
+  defects and added 115 findings to the noise floor on real code.
+- Severities aligned with Bandit so the numbers mean something: `eval`/`exec`/
+  `compile` are MEDIUM (`B102`/`B307`), `except ...: pass` is LOW
+  (`try_except_pass`). The latter is the most common finding on real code (625
+  of 718 on one production codebase) and is usually deliberate cleanup; at
+  MEDIUM it drowned out the 22 `os.system` findings that do matter.
+- Scanning a deeply nested generated file (sympy's `resolvent_lookup.py`) raised
+  `RecursionError` and aborted the whole audit. The file is now reported as
+  "File too deeply nested to analyse" so it is visibly unanalysed rather than
+  counted as clean.
+- `scan_external.py` no longer walks into virtualenvs, and the skip check is
+  relative to the scan root — testing absolute path parts silently skipped every
+  file of an installed package, whose root sits under `site-packages`.
 - Unused imports and dead locals across `audit`, `cache`, `cli`, `generate`,
   `heal`, `polish`, `verify` and `profiles`.
 

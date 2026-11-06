@@ -24,7 +24,7 @@ BARE_EXCEPT = "Bare except swallows every exception"
 SWALLOWED = "Exception silently swallowed by 'pass'"
 EQ_NONE = "Identity compared with '==' instead of 'is'"
 UNREACHABLE = "Unreachable code after a terminating statement"
-ASSERT_GUARD = "'assert' used as a runtime guard"
+ASSERT_GUARD = "'assert' used to validate a parameter"
 WHILE_TRUE = "'while True' without any exit path"
 INCONSISTENT_RETURN = "Function returns a value on some paths and None on others"
 EVAL = "Dynamic code execution via 'eval()'"
@@ -186,6 +186,9 @@ CORPUS: list[dict[str, Any]] = [
     {
         "name": "leftover_marker",
         "clean": False,
+        # Markers are opt-in: they are not defects and dominated the noise on
+        # real code (115 findings across 219k lines of third-party code).
+        "include_markers": True,
         "source": (
             "def price(net):\n"
             "    # TODO: apply tax rules\n"

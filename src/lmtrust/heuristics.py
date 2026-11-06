@@ -111,6 +111,7 @@ class _HeuristicVisitor(ast.NodeVisitor):
     def __init__(self, is_test_file: bool = False) -> None:
         self.findings: list[DiagnosticFinding] = []
         self._scopes: list[str] = ["<module>"]
+        self._param_stack: list[set[str]] = []
         self._is_test_file = is_test_file
 
     # ── helpers ──────────────────────────────────────────────────────────────
@@ -128,9 +129,22 @@ class _HeuristicVisitor(ast.NodeVisitor):
 
     def _enter(self, node) -> None:
         self._scopes.append(getattr(node, "name", "<lambda>"))
+        args = getattr(node, "args", None)
+        params: set[str] = set()
+        if args is not None:
+            params = {
+                arg.arg
+                for arg in list(args.args) + list(args.kwonlyargs) + list(args.posonlyargs)
+            }
+        # `self`/`cls` are not caller input: without this every method assert
+        # (`assert self._value >= 0`) looks like parameter validation.
+        params -= {"self", "cls"}
+        self._param_stack.append(params)
 
     def _leave(self) -> None:
         self._scopes.pop()
+        if self._param_stack:
+            self._param_stack.pop()
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         self._enter(node)
@@ -218,17 +232,23 @@ class _HeuristicVisitor(ast.NodeVisitor):
                 "patch",
             )
         elif len(node.body) == 1 and isinstance(node.body[0], ast.Pass):
+            # LOW, like Bandit's try_except_pass. Measured on real code this is
+            # by far the most common finding (625 of 718 on one 333k-line
+            # codebase, 147 of 428 across third-party packages) and it is very
+            # often deliberate best-effort cleanup. At MEDIUM it drowned out the
+            # 22 os.system and 6 shell=True findings that actually matter.
             self._add(
                 DiagnosticKind.CODE_SMELL,
                 "Exception silently swallowed by 'pass'",
                 self._fn,
                 node.lineno,
                 "The handler discards the exception without logging or re-raising, "
-                "so failures disappear from the operator's view.",
+                "so failures disappear from the operator's view. Often deliberate "
+                "for best-effort cleanup — review whether silence is intended here.",
                 "force the guarded call to raise — nothing is reported",
                 "L9",
                 "D4",
-                "MEDIUM",
+                "LOW",
             )
         self.generic_visit(node)
 
@@ -258,21 +278,39 @@ class _HeuristicVisitor(ast.NodeVisitor):
         # In test code `assert` is the point, not a defect. The exemption is
         # deliberately file-based: keying it on a `test*` function name would
         # also silence a production `test_connection()` helper.
-        if not self._is_test_file:
+        if not self._is_test_file and self._guards_input(node):
             self._add(
-                DiagnosticKind.INCONSISTENCY,
-                "'assert' used as a runtime guard",
+                DiagnosticKind.CODE_SMELL,
+                "'assert' used to validate a parameter",
                 self._fn,
                 node.lineno,
-                "Assertions are removed when Python runs with -O, so this check "
-                "silently disappears in optimised deployments.",
-                "run the module with 'python -O' and re-trigger the condition",
+                "Assertions are removed when Python runs with -O, so this guard "
+                "silently disappears in optimised deployments — and it validates "
+                "a caller-supplied value, which is exactly what must not vanish.",
+                "run the module with 'python -O' and pass the invalid value again",
                 "L1",
                 "D4",
                 "MEDIUM",
                 "patch",
             )
         self.generic_visit(node)
+
+    def _guards_input(self, node: ast.Assert) -> bool:
+        """True when the assertion references a parameter of its function.
+
+        Only that shape is a real problem: an assert on a caller-supplied value
+        is validation that vanishes under -O. An assert on internal state
+        (`self._value > 0`) is a debugging invariant, which is the idiomatic
+        use — flagging it produced 635 findings on 219k lines of well-maintained
+        third-party code, 2.9 per KLOC of noise.
+        """
+        if not self._param_stack:
+            return False
+        params = self._param_stack[-1]
+        if not params:
+            return False
+        names = {sub.id for sub in ast.walk(node.test) if isinstance(sub, ast.Name)}
+        return bool(names & params)
 
     def visit_While(self, node: ast.While) -> None:
         is_forever = isinstance(node.test, ast.Constant) and node.test.value is True
@@ -298,18 +336,23 @@ class _HeuristicVisitor(ast.NodeVisitor):
     def visit_Call(self, node: ast.Call) -> None:
         func = node.func
         if isinstance(func, ast.Name) and func.id in _DANGEROUS_BUILTINS:
+            # MEDIUM, matching Bandit (B102/B307): the call itself needs review,
+            # not automatic alarm. Measured on third-party code, a coverage tool
+            # legitimately compiles and execs — rating that HIGH trained readers
+            # to ignore the rule. The precise signal is the taint pass, which
+            # rates a proven source→sink flow HIGH.
             self._add(
-                DiagnosticKind.VULNERABILITY,
+                DiagnosticKind.CODE_SMELL,
                 f"Dynamic code execution via '{func.id}()'",
                 self._fn,
                 node.lineno,
-                "Evaluating a string as code lets any upstream input become "
-                "arbitrary code execution.",
-                f"{func.id}('<untrusted input>')",
+                f"'{func.id}()' evaluates code supplied at runtime. Review what "
+                f"can reach this call; if the argument derives from outside input "
+                f"it is arbitrary code execution.",
+                f"{func.id}('<review what reaches here>')",
                 "L4",
                 "D8",
-                "HIGH",
-                "patch",
+                "MEDIUM",
             )
         elif isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
             module = func.value.id
@@ -468,19 +511,25 @@ def _strip_strings(line: str) -> str:
     return re.sub(r'"[^"]*"|\'[^\']*\'', '""', line)
 
 
-def _textual_checks(source: str, filename: str) -> list[DiagnosticFinding]:
+def _textual_checks(
+    source: str, filename: str, include_markers: bool = False
+) -> list[DiagnosticFinding]:
     """Very low-noise scan that works for any supported language."""
     findings: list[DiagnosticFinding] = []
     is_python = filename.endswith((".py", ".pyi"))
 
-    if is_python:
-        findings.extend(_python_todo_findings(source))
-    else:
-        for line_no, line in enumerate(source.splitlines(), 1):
-            if len(findings) >= MAX_FINDINGS:
-                break
-            for match in _TODO_RE.finditer(_strip_strings(line)):
-                findings.append(_todo_finding(match.group(1), line_no))
+    # Markers are off by default. Measured on 219k lines of third-party code
+    # they contributed 115 findings — TODO/XXX/FIXME/HACK are not defects, and
+    # `grep` answers the question better. Opt in when you actually want the list.
+    if include_markers:
+        if is_python:
+            findings.extend(_python_todo_findings(source))
+        else:
+            for line_no, line in enumerate(source.splitlines(), 1):
+                if len(findings) >= MAX_FINDINGS:
+                    break
+                for match in _TODO_RE.finditer(_strip_strings(line)):
+                    findings.append(_todo_finding(match.group(1), line_no))
 
     if is_python:
         return findings  # the AST pass already covers division by zero
@@ -520,6 +569,7 @@ def heuristic_audit(
     filename: str = "<unknown>",
     language: str = "python",
     functions: list[str] | None = None,
+    include_markers: bool = False,
 ) -> list[DiagnosticFinding]:
     """Audit ``source`` without an LLM and return the findings.
 
@@ -529,6 +579,8 @@ def heuristic_audit(
         language: ``"python"`` triggers the AST pass; other languages get the
             textual checks only.
         functions: If given, keep only findings attributed to those functions.
+        include_markers: Also report TODO/XXX/FIXME/HACK markers. Off by
+            default — they are not defects and dominate the noise on real code.
 
     Returns:
         A list of ``DiagnosticFinding``, ordered by line number.
@@ -558,19 +610,41 @@ def heuristic_audit(
                     "patch",
                 )
             ]
-        visitor = _HeuristicVisitor(is_test_file=_is_test_path(filename))
-        visitor.visit(tree)
-        findings.extend(visitor.findings)
+        try:
+            visitor = _HeuristicVisitor(is_test_file=_is_test_path(filename))
+            visitor.visit(tree)
+            findings.extend(visitor.findings)
 
-        # Second pass: follow external input across assignments and one level of
-        # function boundary. The rules above answer "is a sink present?"; this
-        # answers "does attacker data actually reach it?", which a same-line
-        # pattern cannot see. Imported lazily to keep the module graph acyclic.
-        from lmtrust.taint import taint_audit
+            # Second pass: follow external input across assignments and one
+            # level of function boundary. The rules above answer "is a sink
+            # present?"; this answers "does attacker data actually reach it?",
+            # which a same-line pattern cannot see. Imported lazily to keep the
+            # module graph acyclic.
+            from lmtrust.taint import taint_audit
 
-        findings.extend(taint_audit(source, filename))
+            findings.extend(taint_audit(source, filename))
+        except RecursionError:
+            # A generated file with a huge nested literal (sympy's
+            # resolvent_lookup.py) overflows the recursive AST walk. Crashing the
+            # whole scan on one pathological file is not acceptable; say so and
+            # carry on.
+            findings.append(
+                _mk(
+                    DiagnosticKind.CODE_SMELL,
+                    "File too deeply nested to analyse",
+                    "<module>",
+                    1,
+                    "The syntax tree of this file is nested more deeply than the "
+                    "analyser can walk, so no findings are reported for it. This "
+                    "is a limit of the tool, not a clean result for the file.",
+                    "none",
+                    "L0",
+                    "D4",
+                    "LOW",
+                )
+            )
 
-    findings.extend(_textual_checks(source, filename))
+    findings.extend(_textual_checks(source, filename, include_markers=include_markers))
 
     if functions:
         allowed = set(functions)

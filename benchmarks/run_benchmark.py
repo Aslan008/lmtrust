@@ -41,7 +41,11 @@ def evaluate() -> dict:
         # A case may override the path: rules are allowed to depend on it (e.g.
         # `assert` is a defect in library code and the norm in a test file).
         filename = case.get("filename") or f"{case['name']}.py"
-        found = heuristic_audit(case["source"], filename)
+        found = heuristic_audit(
+            case["source"],
+            filename,
+            include_markers=case.get("include_markers", False),
+        )
         reported = [f.title for f in found]
         expected = list(case["expected"])
 
