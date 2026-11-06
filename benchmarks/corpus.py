@@ -278,6 +278,38 @@ CORPUS: list[dict[str, Any]] = [
         "expected": [],
     },
     {
+        # Rules are allowed to depend on context: `assert` is a defect in
+        # library code but the primary idiom in a pytest file. Dogfooding showed
+        # the rule firing 3119 times on this project's own test suite before
+        # this distinction existed.
+        "name": "clean_pytest_style_test_file",
+        "filename": "tests/test_calculator.py",
+        "clean": True,
+        "source": (
+            "def test_add():\n"
+            "    assert add(1, 2) == 3\n"
+            "\n"
+            "def test_divide_by_zero():\n"
+            "    try:\n"
+            "        divide(1, 0)\n"
+            "    except ZeroDivisionError:\n"
+            "        assert True\n"
+        ),
+        "expected": [],
+    },
+    {
+        # Same construct outside a test file must still be reported.
+        "name": "assert_in_library_code_is_still_flagged",
+        "filename": "src/calculator.py",
+        "clean": False,
+        "source": (
+            "def withdraw(balance, amount):\n"
+            "    assert amount > 0\n"
+            "    return balance - amount\n"
+        ),
+        "expected": [ASSERT_GUARD],
+    },
+    {
         "name": "clean_loop_with_break",
         "clean": True,
         "source": (

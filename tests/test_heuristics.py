@@ -113,6 +113,47 @@ def test_assert_used_as_guard():
     assert "'assert' used as a runtime guard" in titles(source)
 
 
+# ── Context-sensitive rules: `assert` in test code is not a defect ──────────
+
+ASSERT_SOURCE = (
+    "def withdraw(balance, amount):\n"
+    "    assert amount > 0\n"
+    "    return balance - amount\n"
+)
+
+
+def test_assert_is_flagged_in_library_code():
+    assert "'assert' used as a runtime guard" in titles(
+        ASSERT_SOURCE, filename="src/bank.py"
+    )
+
+
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "tests/test_bank.py",
+        "test_bank.py",
+        "pkg/tests/test_bank.py",
+        "conftest.py",
+        "bank_test.py",
+        "tests\\test_bank.py",
+    ],
+)
+def test_assert_is_not_flagged_in_test_files(filename):
+    """`assert` is the primary idiom in pytest — flagging it is a category error."""
+    assert heuristic_audit(ASSERT_SOURCE, filename) == []
+
+
+def test_assert_exemption_is_file_based_not_name_based():
+    """A production `test_connection()` must not be silenced by its name.
+
+    Keying the exemption on a function name starting with `test` would hide real
+    assert-guards in library code, so the rule looks at the file path only.
+    """
+    source = "def test_connection():\n    assert port > 0\n"
+    assert "'assert' used as a runtime guard" in titles(source, filename="src/net.py")
+
+
 def test_while_true_without_exit():
     source = "def f():\n    while True:\n        g()\n"
     assert "'while True' without any exit path" in titles(source)

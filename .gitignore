@@ -24,6 +24,8 @@ Cargo.lock.bak
 # Test & Coverage artifacts
 .pytest_cache/
 .hypothesis/
+.mypy_cache/
+.ruff_cache/
 .coverage
 coverage.xml
 htmlcov/

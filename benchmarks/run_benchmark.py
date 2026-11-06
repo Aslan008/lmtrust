@@ -38,7 +38,10 @@ def evaluate() -> dict:
     rows: list[dict] = []
 
     for case in CORPUS:
-        found = heuristic_audit(case["source"], f"{case['name']}.py")
+        # A case may override the path: rules are allowed to depend on it (e.g.
+        # `assert` is a defect in library code and the norm in a test file).
+        filename = case.get("filename") or f"{case['name']}.py"
+        found = heuristic_audit(case["source"], filename)
         reported = [f.title for f in found]
         expected = list(case["expected"])
 

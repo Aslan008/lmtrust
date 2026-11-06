@@ -86,12 +86,32 @@ def _function_returns(fn: ast.AST) -> tuple[bool, bool]:
     return has_value, has_bare
 
 
+_TEST_PATH_RE = re.compile(r"(^|/)tests?(/|$)")
+
+
+def _is_test_path(filename: str) -> bool:
+    """True for files that are test code by naming convention.
+
+    Rules have to know this. `assert` is the primary assertion mechanism in
+    pytest, so flagging it as "used as a runtime guard" is correct in library
+    code and a category error in a test file. Dogfooding made this concrete: the
+    rule fired 3119 times on this project's own test suite, 135 findings per
+    KLOC of pure noise, which is how a tool gets switched off.
+    """
+    normalised = filename.replace("\\", "/")
+    base = normalised.rsplit("/", 1)[-1]
+    if base.startswith("test_") or base.endswith("_test.py") or base == "conftest.py":
+        return True
+    return bool(_TEST_PATH_RE.search(normalised))
+
+
 class _HeuristicVisitor(ast.NodeVisitor):
     """Collects findings that are unambiguous from the AST alone."""
 
-    def __init__(self) -> None:
+    def __init__(self, is_test_file: bool = False) -> None:
         self.findings: list[DiagnosticFinding] = []
         self._scopes: list[str] = ["<module>"]
+        self._is_test_file = is_test_file
 
     # ── helpers ──────────────────────────────────────────────────────────────
 
@@ -235,19 +255,23 @@ class _HeuristicVisitor(ast.NodeVisitor):
             )
 
     def visit_Assert(self, node: ast.Assert) -> None:
-        self._add(
-            DiagnosticKind.INCONSISTENCY,
-            "'assert' used as a runtime guard",
-            self._fn,
-            node.lineno,
-            "Assertions are removed when Python runs with -O, so this check "
-            "silently disappears in optimised deployments.",
-            "run the module with 'python -O' and re-trigger the condition",
-            "L1",
-            "D4",
-            "MEDIUM",
-            "patch",
-        )
+        # In test code `assert` is the point, not a defect. The exemption is
+        # deliberately file-based: keying it on a `test*` function name would
+        # also silence a production `test_connection()` helper.
+        if not self._is_test_file:
+            self._add(
+                DiagnosticKind.INCONSISTENCY,
+                "'assert' used as a runtime guard",
+                self._fn,
+                node.lineno,
+                "Assertions are removed when Python runs with -O, so this check "
+                "silently disappears in optimised deployments.",
+                "run the module with 'python -O' and re-trigger the condition",
+                "L1",
+                "D4",
+                "MEDIUM",
+                "patch",
+            )
         self.generic_visit(node)
 
     def visit_While(self, node: ast.While) -> None:
@@ -525,7 +549,7 @@ def heuristic_audit(
                     "patch",
                 )
             ]
-        visitor = _HeuristicVisitor()
+        visitor = _HeuristicVisitor(is_test_file=_is_test_path(filename))
         visitor.visit(tree)
         findings.extend(visitor.findings)
 
