@@ -1,0 +1,233 @@
+"""test_measure.py — two-axis quality measurement.
+
+The reason both axes exist: coverage alone hides weak assertions, a mutation
+score alone hides untouched code. These tests pin the interpretation as well as
+the numbers.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+from lmtrust.measure import (
+    CoverageResult,
+    MutationResult,
+    QualityReport,
+    format_quality_report,
+    measure_coverage,
+    measure_quality,
+    source_size,
+)
+
+# ── source size ─────────────────────────────────────────────────────────────
+
+
+def test_source_size_counts_functions_and_classes():
+    source = (
+        "class A:\n"
+        "    def m(self):\n"
+        "        return 1\n"
+        "\n"
+        "async def top():\n"
+        "    return 2\n"
+    )
+    size = source_size(source)
+    assert size["functions"] == 2
+    assert size["classes"] == 1
+    assert size["lines"] == source.count("\n") + 1
+
+
+def test_source_size_survives_syntax_errors():
+    size = source_size("def broken(:\n")
+    assert size["functions"] == 0
+    assert size["classes"] == 0
+
+
+def test_source_size_of_empty_source():
+    assert source_size("")["lines"] == 0
+
+
+# ── summaries ───────────────────────────────────────────────────────────────
+
+
+def test_mutation_result_kill_score():
+    result = MutationResult(killed=3, survived=1)
+    assert result.total == 4
+    assert result.kill_score == 0.75
+    assert "75.0%" in result.summary()
+
+
+def test_mutation_result_with_no_mutants_does_not_divide_by_zero():
+    assert MutationResult().kill_score == 0.0
+
+
+def test_coverage_result_summary_reports_failure():
+    result = CoverageResult(source_file="x.py", ok=False, error="coverage is not installed")
+    assert "unavailable" in result.summary()
+    assert "coverage is not installed" in result.summary()
+
+
+# ── diagnosis: the actual point of the module ───────────────────────────────
+
+
+def _report(coverage_pct: float | None, kill_pct: float | None) -> QualityReport:
+    report = QualityReport(source_file="m.py")
+    if coverage_pct is not None:
+        report.coverage = CoverageResult(source_file="m.py", percent_covered=coverage_pct)
+    if kill_pct is not None:
+        killed = int(kill_pct // 10)
+        report.mutation = MutationResult(killed=killed, survived=10 - killed)
+    return report
+
+
+def test_diagnosis_dense_and_precise():
+    assert "dense and precise" in _report(95.0, 90.0).diagnosis
+
+
+def test_diagnosis_coverage_without_assertions():
+    """The Test Wars weakness: lines run, behaviour unchecked."""
+    diagnosis = _report(95.0, 30.0).diagnosis
+    assert "coverage without assertions" in diagnosis
+
+
+def test_diagnosis_sharp_but_narrow():
+    assert "sharp but narrow" in _report(40.0, 90.0).diagnosis
+
+
+def test_diagnosis_weak_on_both_axes():
+    assert "weak on both axes" in _report(30.0, 20.0).diagnosis
+
+
+def test_diagnosis_coverage_only():
+    assert "coverage only" in _report(95.0, None).diagnosis
+
+
+def test_diagnosis_mutation_only():
+    assert "mutation only" in _report(None, 90.0).diagnosis
+
+
+def test_diagnosis_with_nothing_measured():
+    assert "no measurement" in QualityReport(source_file="m.py").diagnosis
+
+
+def test_failed_measurement_is_not_reported_as_zero():
+    """A crashed coverage run must not look like 0% coverage."""
+    report = QualityReport(source_file="m.py")
+    report.coverage = CoverageResult(source_file="m.py", ok=False, error="boom")
+    assert "coverage only" in report.diagnosis or "no measurement" in report.diagnosis
+    assert "boom" in report.coverage.summary()
+
+
+# ── rendering ───────────────────────────────────────────────────────────────
+
+
+def test_format_quality_report_shows_both_axes():
+    text = format_quality_report(_report(93.0, 25.0))
+    assert "Coverage" in text
+    assert "Mutation" in text
+    assert "Diagnosis" in text
+    assert "coverage without assertions" in text
+
+
+def test_markdown_report_is_a_table():
+    markdown = _report(93.0, 25.0).to_markdown()
+    assert "| Line coverage | 93.0% |" in markdown
+    assert "**Diagnosis:**" in markdown
+
+
+def test_to_dict_round_trips_through_json():
+    import json
+
+    payload = json.loads(json.dumps(_report(80.0, 60.0).to_dict()))
+    assert payload["coverage"]["percent_covered"] == 80.0
+    assert payload["mutation"]["killed"] == 6
+
+
+# ── real coverage run (subprocess, uses the coverage package) ───────────────
+
+
+@pytest.fixture
+def sample_project(tmp_path):
+    src_dir = tmp_path / "src"
+    tests_dir = tmp_path / "tests"
+    src_dir.mkdir()
+    tests_dir.mkdir()
+
+    (src_dir / "calc.py").write_text(
+        "def add(a, b):\n"
+        "    return a + b\n"
+        "\n"
+        "def never_called(a):\n"
+        "    return a * 2\n",
+        encoding="utf-8",
+    )
+    (tests_dir / "test_calc.py").write_text(
+        "import sys\n"
+        f"sys.path.insert(0, {str(src_dir)!r})\n"
+        "\n"
+        "from calc import add\n"
+        "\n"
+        "def test_add():\n"
+        "    assert add(1, 2) == 3\n",
+        encoding="utf-8",
+    )
+    return src_dir / "calc.py", tests_dir / "test_calc.py"
+
+
+def test_measure_coverage_reports_a_real_number(sample_project):
+    source, test_file = sample_project
+    result = measure_coverage(source, [test_file], timeout=120)
+
+    assert result.ok, result.error
+    assert 0 < result.percent_covered < 100
+    # `never_called` is uncovered, so its body lines must be listed as missing.
+    assert result.missing_lines
+    assert result.covered_lines > 0
+
+
+def test_measure_coverage_reports_missing_source(tmp_path):
+    result = measure_coverage(tmp_path / "nope.py", [tmp_path])
+    assert result.ok is False
+    assert "not found" in result.error
+
+
+def test_measure_quality_uses_injected_mutation_runner(sample_project):
+    source, test_file = sample_project
+    calls: list[tuple] = []
+
+    def fake_runner(path, tests_dir):
+        calls.append((path, tests_dir))
+        return MutationResult(killed=1, survived=1, survivors=["calc.x_add__mutmut_1"])
+
+    report = measure_quality(
+        source, [test_file], with_mutations=True, mutation_runner=fake_runner
+    )
+
+    assert calls, "the injected mutation runner must be used"
+    assert report.mutation is not None
+    assert report.mutation.kill_score == 0.5
+    assert report.functions == 2
+    assert report.coverage is not None and report.coverage.ok
+
+
+def test_measure_quality_skips_mutation_by_default(sample_project):
+    source, test_file = sample_project
+    report = measure_quality(source, [test_file])
+    assert report.mutation is None
+
+
+def test_measure_mutations_reports_a_missing_tool_instead_of_raising(monkeypatch, tmp_path):
+    """mutmut is optional; its absence must be a reported state, not a crash."""
+    import lmtrust.verify as verify_mod
+    from lmtrust.measure import measure_mutations
+
+    def explode(*args, **kwargs):
+        raise RuntimeError("mutmut is not installed")
+
+    monkeypatch.setattr(verify_mod, "run_mutmut", explode)
+    result = measure_mutations(tmp_path / "x.py")
+    assert result.ok is False
+    assert "mutmut" in result.error

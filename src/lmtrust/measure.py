@@ -1,0 +1,448 @@
+"""measure.py — two-axis quality measurement: line coverage and mutation score.
+
+Why both axes
+-------------
+"Test Wars" (arXiv 2501.10200) compared LLM-generated tests against search-based
+and symbolic-execution generators on GitBug Java and found a split result:
+LLM tests score **higher on mutation** (deeper semantic understanding) but
+**lower on coverage and fault detection**. A tool that reports a single number
+hides half of its own weakness, so this module reports both and interprets the
+gap between them:
+
+* high coverage, low mutation score — the tests run the code but assert too
+  little; they exercise lines without checking behaviour;
+* high mutation score, low coverage — the assertions are sharp but whole regions
+  are never reached;
+* both high — the suite is dense *and* precise.
+
+Coverage is measured with the ``coverage`` package (``pip install
+lmtrust[measure]``), mutation with ``mutmut`` via :mod:`lmtrust.verify`.
+"""
+
+from __future__ import annotations
+
+import ast
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+# ─── Data structures ──────────────────────────────────────────────────────────
+
+
+@dataclass
+class CoverageResult:
+    """Line/branch coverage of one source file."""
+
+    source_file: str
+    percent_covered: float = 0.0
+    percent_covered_branches: float | None = None
+    covered_lines: int = 0
+    num_statements: int = 0
+    missing_lines: list[int] = field(default_factory=list)
+    ok: bool = True
+    error: str = ""
+
+    def summary(self) -> str:
+        if not self.ok:
+            return f"coverage unavailable: {self.error}"
+        branch = (
+            f", branches {self.percent_covered_branches:.1f}%"
+            if self.percent_covered_branches is not None
+            else ""
+        )
+        return (
+            f"{self.percent_covered:.1f}% lines "
+            f"({self.covered_lines}/{self.num_statements} statements{branch})"
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "source_file": self.source_file,
+            "percent_covered": round(self.percent_covered, 2),
+            "percent_covered_branches": (
+                round(self.percent_covered_branches, 2)
+                if self.percent_covered_branches is not None
+                else None
+            ),
+            "covered_lines": self.covered_lines,
+            "num_statements": self.num_statements,
+            "missing_lines": self.missing_lines,
+            "ok": self.ok,
+            "error": self.error,
+        }
+
+
+@dataclass
+class MutationResult:
+    """Mutation score for one module."""
+
+    killed: int = 0
+    survived: int = 0
+    timeout: int = 0
+    skipped: int = 0
+    survivors: list[str] = field(default_factory=list)
+    ok: bool = True
+    error: str = ""
+
+    @property
+    def total(self) -> int:
+        return self.killed + self.survived + self.timeout + self.skipped
+
+    @property
+    def kill_score(self) -> float:
+        return self.killed / self.total if self.total else 0.0
+
+    def summary(self) -> str:
+        if not self.ok:
+            return f"mutation score unavailable: {self.error}"
+        return f"{self.kill_score * 100:.1f}% ({self.killed}/{self.total} mutants killed)"
+
+    def to_dict(self) -> dict:
+        return {
+            "killed": self.killed,
+            "survived": self.survived,
+            "timeout": self.timeout,
+            "skipped": self.skipped,
+            "total": self.total,
+            "kill_score": round(self.kill_score, 4),
+            "survivors": self.survivors,
+            "ok": self.ok,
+            "error": self.error,
+        }
+
+
+@dataclass
+class QualityReport:
+    """Both axes for one source file, plus its size."""
+
+    source_file: str
+    coverage: CoverageResult | None = None
+    mutation: MutationResult | None = None
+    lines: int = 0
+    functions: int = 0
+    classes: int = 0
+
+    @property
+    def diagnosis(self) -> str:
+        """Interpret the two axes together — this is the point of the module."""
+        coverage_result = self.coverage
+        mutation_result = self.mutation
+        has_cov = coverage_result is not None and coverage_result.ok
+        has_mut = mutation_result is not None and mutation_result.ok
+
+        if not has_cov and not has_mut:
+            return "no measurement available"
+        if has_cov and not has_mut:
+            return (
+                "coverage only — mutation score not measured, so assertion strength "
+                "is unknown"
+            )
+        if has_mut and not has_cov:
+            return (
+                "mutation only — coverage not measured, so untouched regions are "
+                "invisible"
+            )
+        if coverage_result is None or mutation_result is None:  # pragma: no cover
+            return "no measurement available"
+
+        coverage = coverage_result.percent_covered
+        kill = mutation_result.kill_score * 100
+        if coverage >= 80 and kill >= 80:
+            return "dense and precise: lines are exercised and mutants are killed"
+        if coverage >= 80 and kill < 80:
+            return (
+                "coverage without assertions: the tests run the code but do not check "
+                "its behaviour (low mutation score)"
+            )
+        if coverage < 80 and kill >= 80:
+            return (
+                "sharp but narrow: where the tests look they are strict, but whole "
+                "regions are never reached (low coverage)"
+            )
+        return "weak on both axes: low coverage and low mutation score"
+
+    def summary(self) -> str:
+        parts = [f"{self.source_file} ({self.lines} lines, {self.functions} functions)"]
+        if self.coverage is not None:
+            parts.append(f"  coverage: {self.coverage.summary()}")
+        if self.mutation is not None:
+            parts.append(f"  mutation: {self.mutation.summary()}")
+        parts.append(f"  diagnosis: {self.diagnosis}")
+        return "\n".join(parts)
+
+    def to_dict(self) -> dict:
+        return {
+            "source_file": self.source_file,
+            "lines": self.lines,
+            "functions": self.functions,
+            "classes": self.classes,
+            "coverage": self.coverage.to_dict() if self.coverage else None,
+            "mutation": self.mutation.to_dict() if self.mutation else None,
+            "diagnosis": self.diagnosis,
+        }
+
+    def to_markdown(self) -> str:
+        coverage = self.coverage
+        mutation = self.mutation
+        coverage_cell = (
+            f"{coverage.percent_covered:.1f}%"
+            if coverage is not None and coverage.ok
+            else "not measured"
+        )
+        mutation_cell = (
+            f"{mutation.kill_score * 100:.1f}%"
+            if mutation is not None and mutation.ok
+            else "not measured"
+        )
+        lines = [
+            f"# Quality report: `{self.source_file}`",
+            "",
+            "| axis | result |",
+            "|---|---|",
+            f"| Line coverage | {coverage_cell} |",
+            f"| Mutation score | {mutation_cell} |",
+            f"| Size | {self.lines} lines, {self.functions} functions |",
+            "",
+            f"**Diagnosis:** {self.diagnosis}",
+        ]
+        return "\n".join(lines)
+
+
+# ─── Source size ──────────────────────────────────────────────────────────────
+
+
+def source_size(source: str) -> dict[str, int]:
+    """Return ``{"lines", "functions", "classes"}`` for a source string.
+
+    Exposed because "Test Wars" found LLM-based generation degrades faster than
+    other techniques as the class under test grows. Size is the covariate that
+    makes that degradation visible instead of anecdotal.
+    """
+    lines = source.count("\n") + 1 if source else 0
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return {"lines": lines, "functions": 0, "classes": 0}
+    functions = sum(
+        1
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    )
+    classes = sum(1 for node in ast.walk(tree) if isinstance(node, ast.ClassDef))
+    return {"lines": lines, "functions": functions, "classes": classes}
+
+
+# ─── Coverage ─────────────────────────────────────────────────────────────────
+
+
+def _run(cmd: list[str], cwd: Path | None, env: dict[str, str], timeout: int) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        cmd,
+        cwd=str(cwd) if cwd else None,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        env=env,
+        check=False,
+    )
+
+
+def measure_coverage(
+    source_path: str | Path,
+    test_paths: list[str | Path],
+    timeout: int = 180,
+) -> CoverageResult:
+    """Execute ``test_paths`` under coverage and report the hit rate of *source_path*.
+
+    Needs the ``coverage`` package (``pip install lmtrust[measure]``). Never
+    raises: a missing tool or a crashing test run is reported in ``error``, so a
+    pipeline can decide whether that is fatal.
+    """
+    src = Path(source_path)
+    if not src.exists():
+        return CoverageResult(source_file=str(src), ok=False, error=f"not found: {src}")
+
+    source_dir = src.resolve().parent
+    with tempfile.TemporaryDirectory() as tmp:
+        data_file = Path(tmp) / ".coverage"
+        json_file = Path(tmp) / "coverage.json"
+        env = {**os.environ, "COVERAGE_FILE": str(data_file)}
+
+        run_cmd = [
+            sys.executable, "-m", "coverage", "run",
+            "--branch", f"--source={source_dir}",
+            "-m", "pytest", *[str(Path(p)) for p in test_paths],
+            "-q", "-p", "no:cacheprovider",
+        ]
+        try:
+            executed = _run(run_cmd, None, env, timeout)
+        except subprocess.TimeoutExpired:
+            return CoverageResult(
+                source_file=str(src), ok=False,
+                error=f"test run exceeded {timeout}s",
+            )
+        except OSError as exc:
+            return CoverageResult(source_file=str(src), ok=False, error=str(exc))
+
+        if "No module named coverage" in (executed.stderr or ""):
+            return CoverageResult(
+                source_file=str(src), ok=False,
+                error="coverage is not installed (pip install lmtrust[measure])",
+            )
+        if "No module named pytest" in (executed.stderr or ""):
+            return CoverageResult(
+                source_file=str(src), ok=False,
+                error="pytest is not installed (pip install pytest)",
+            )
+
+        try:
+            exported = _run(
+                [sys.executable, "-m", "coverage", "json", "-o", str(json_file)],
+                None, env, timeout,
+            )
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            return CoverageResult(source_file=str(src), ok=False, error=str(exc))
+
+        if not json_file.exists():
+            return CoverageResult(
+                source_file=str(src), ok=False,
+                error=(exported.stderr or "coverage produced no report").strip()[:400],
+            )
+
+        data = json.loads(json_file.read_text(encoding="utf-8"))
+
+    entry = _find_entry(data.get("files", {}), src)
+    if entry is None:
+        return CoverageResult(
+            source_file=str(src), ok=False,
+            error="the source file was never imported by the tests",
+        )
+
+    summary = entry.get("summary", {})
+    return CoverageResult(
+        source_file=str(src),
+        percent_covered=float(summary.get("percent_covered", 0.0)),
+        percent_covered_branches=(
+            float(summary["percent_covered_branches"])
+            if "percent_covered_branches" in summary
+            else None
+        ),
+        covered_lines=int(summary.get("covered_lines", 0)),
+        num_statements=int(summary.get("num_statements", 0)),
+        missing_lines=list(entry.get("missing_lines", [])),
+    )
+
+
+def _find_entry(files: dict, src: Path) -> dict | None:
+    """Match the requested file inside a coverage JSON report, robustly."""
+    wanted = src.resolve()
+    for reported_path, entry in files.items():
+        try:
+            if Path(reported_path).resolve() == wanted:
+                return entry
+        except OSError:  # pragma: no cover - unresolvable path
+            continue
+    # Fallback: match on suffix (coverage may report relative paths).
+    name = src.name
+    for reported_path, entry in files.items():
+        if Path(reported_path).name == name:
+            return entry
+    return None
+
+
+# ─── Mutation ─────────────────────────────────────────────────────────────────
+
+
+def measure_mutations(
+    source_path: str | Path,
+    tests_dir: str | Path = "tests/",
+) -> MutationResult:
+    """Run mutmut and return the mutation score and surviving mutant ids.
+
+    Imported lazily so that ``measure`` keeps working when ``verify``'s optional
+    tooling is absent — a missing mutmut is reported, not raised.
+    """
+    from lmtrust.verify import run_mutmut
+
+    try:
+        result = run_mutmut(str(source_path), tests_dir=str(tests_dir))
+    except (RuntimeError, OSError) as exc:
+        return MutationResult(ok=False, error=str(exc)[:400])
+
+    return MutationResult(
+        killed=result.killed,
+        survived=result.survived,
+        timeout=result.timeout,
+        skipped=result.skipped,
+        survivors=list(result.survived_ids or []),
+    )
+
+
+# ─── Public entry points ──────────────────────────────────────────────────────
+
+
+def measure_quality(
+    source_path: str | Path,
+    test_paths: list[str | Path],
+    tests_dir: str | Path = "tests/",
+    with_mutations: bool = False,
+    mutation_runner=None,
+    timeout: int = 180,
+) -> QualityReport:
+    """Measure both axes for one source file.
+
+    Args:
+        source_path: The module under measurement.
+        test_paths: Test files (or directories) to execute.
+        tests_dir: Directory handed to the mutation runner.
+        with_mutations: Also run mutation testing (slow, needs mutmut).
+        mutation_runner: Injectable replacement for :func:`measure_mutations`,
+            for tests.
+        timeout: Per-subprocess timeout in seconds.
+    """
+    src = Path(source_path)
+    report = QualityReport(source_file=str(src))
+
+    if src.exists():
+        try:
+            size = source_size(src.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            size = {"lines": 0, "functions": 0, "classes": 0}
+        report.lines = size["lines"]
+        report.functions = size["functions"]
+        report.classes = size["classes"]
+
+    report.coverage = measure_coverage(src, test_paths, timeout=timeout)
+
+    if with_mutations:
+        runner = mutation_runner or measure_mutations
+        report.mutation = runner(src, tests_dir)
+
+    return report
+
+
+def format_quality_report(report: QualityReport) -> str:
+    """Terminal rendering of a :class:`QualityReport`."""
+    lines = [
+        "══════════════════════════════════════════════════════════════════════════════",
+        f"  LMTrust quality measurement — {Path(report.source_file).name}",
+        f"  Size: {report.lines} lines, {report.functions} function(s), "
+        f"{report.classes} class(es)",
+        "══════════════════════════════════════════════════════════════════════════════",
+        "",
+        f"  Coverage : {report.coverage.summary() if report.coverage else 'not measured'}",
+        f"  Mutation : {report.mutation.summary() if report.mutation else 'not measured'}",
+        "",
+        f"  Diagnosis: {report.diagnosis}",
+    ]
+    if report.coverage and report.coverage.ok and report.coverage.missing_lines:
+        preview = ", ".join(str(n) for n in report.coverage.missing_lines[:20])
+        more = " ..." if len(report.coverage.missing_lines) > 20 else ""
+        lines.append(f"  Uncovered lines: {preview}{more}")
+    if report.mutation and report.mutation.ok and report.mutation.survivors:
+        lines.append(f"  Surviving mutants: {', '.join(report.mutation.survivors[:10])}")
+    return "\n".join(lines)

@@ -34,6 +34,7 @@ from lmtrust.diff import (
     get_changed_functions,
 )
 from lmtrust.heal import heal_file
+from lmtrust.measure import format_quality_report, measure_quality
 from lmtrust.polish import (
     format_polish_diff,
     format_polish_terminal,
@@ -1408,6 +1409,64 @@ def prove_cmd(target, threads, bits, trust_specs):
         click.secho(f"Formal Verification Success: {total_proven} property(ies) mathematically proven!", fg="green", bold=True)
     else:
         click.secho("Formal verification engine completed (no actionable properties executed).", fg="cyan")
+
+
+# ── measure ──────────────────────────────────────────────────────────────────
+
+
+@cli.command(name="measure")
+@click.argument("source", type=click.Path(exists=True))
+@click.option(
+    "--tests", "-T", "test_paths",
+    multiple=True,
+    required=True,
+    type=click.Path(exists=True),
+    help="Test file or directory to execute under coverage (repeatable).",
+)
+@click.option("--tests-dir", default="tests/", help="Directory handed to the mutation runner.")
+@click.option(
+    "--mutations", "with_mutations",
+    is_flag=True,
+    default=False,
+    help="Also run mutation testing (slow; needs mutmut).",
+)
+@click.option(
+    "--format", "-f", "report_format",
+    default="text",
+    type=click.Choice(["text", "markdown", "json"]),
+    help="Output format (default: text).",
+)
+@click.option("--output", "-o", default=None, help="Write the report to a file.")
+def measure_cmd(source, test_paths, tests_dir, with_mutations, report_format, output):
+    """Measure line coverage and mutation score, and diagnose the gap.
+
+    Both axes are reported on purpose: coverage without a mutation score hides
+    weak assertions, and a mutation score without coverage hides untouched code.
+    """
+    report = measure_quality(
+        source,
+        list(test_paths),
+        tests_dir=tests_dir,
+        with_mutations=with_mutations,
+    )
+
+    fmt = report_format.lower()
+    if fmt == "json":
+        import json
+
+        content = json.dumps(report.to_dict(), indent=2, ensure_ascii=False)
+    elif fmt == "markdown":
+        content = report.to_markdown()
+    else:
+        content = format_quality_report(report)
+
+    if output:
+        out_path = Path(output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(content, encoding="utf-8")
+        click.secho(f"✓ Quality report saved to {out_path}", fg="green")
+    else:
+        click.echo(content)
 
 
 # Register with explicit names (avoid clash with builtins)
