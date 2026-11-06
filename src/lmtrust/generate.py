@@ -549,6 +549,7 @@ def generate_tests(
     sandbox_runner: Callable | None = None,
     sandbox_dir: str = ".",
     profile: LanguageProfile | None = None,
+    extra_context: str = "",
 ) -> GeneratedTests:
     """Generate test functions for uncovered blind spots.
 
@@ -582,6 +583,11 @@ def generate_tests(
         Optional LanguageProfile. When provided, uses profile methods
         for system prompt, syntax validation, test execution, and
         runtime healing instead of Python-specific functions.
+    extra_context
+        Text appended to the generation prompt. Used by
+        :mod:`lmtrust.feedback` to hand surviving mutants to the next
+        round, so the extra guidance reuses the retry and healing logic
+        here instead of duplicating it.
 
     Returns
     -------
@@ -621,6 +627,8 @@ def generate_tests(
     user_prompt = _build_generation_prompt(
         uncovered, source_code, source_filename, module_import, profile=profile,
     )
+    if extra_context:
+        user_prompt = f"{user_prompt}\n\n{extra_context}"
 
     # ── Phase 1: Syntax healing retry loop ──────────────────────────────────
     current_prompt = user_prompt
