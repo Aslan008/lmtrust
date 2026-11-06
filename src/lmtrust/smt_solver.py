@@ -229,8 +229,33 @@ class SMTVerificationEngine:
             raise ValueError("var_name must be a non-empty string")
         if bits <= 0:
             raise ValueError(f"bits must be a positive integer, got {bits}")
+
+        # Type checks come first: comparing a str bound to an int raises
+        # TypeError, which would escape as a crash instead of a clear message.
+        if not isinstance(lower_bound, int) or isinstance(lower_bound, bool):
+            raise ValueError(f"lower_bound must be an integer, got {lower_bound!r}")
+        if not isinstance(upper_bound, int) or isinstance(upper_bound, bool):
+            raise ValueError(f"upper_bound must be an integer, got {upper_bound!r}")
         if lower_bound > upper_bound:
             raise ValueError(f"lower_bound ({lower_bound}) must be <= upper_bound ({upper_bound})")
+
+        # Bit-vectors are unsigned, so a bound that does not fit the width is not
+        # a smaller problem — it silently changes the question. With
+        # upper_bound > 2**bits - 1 the constraint would be about a truncated
+        # range, and with a negative lower bound it would be about the empty set,
+        # making every query vacuously UNSAT. Refusing is the only honest answer.
+        if lower_bound < 0:
+            raise ValueError(
+                f"lower_bound ({lower_bound}) is negative, but bit-vectors are "
+                f"unsigned: the range would be empty and any query vacuous"
+            )
+        max_unsigned = (1 << bits) - 1
+        if upper_bound > max_unsigned:
+            raise ValueError(
+                f"upper_bound ({upper_bound}) does not fit in {bits} bits "
+                f"(max unsigned value is {max_unsigned}); the proof would be about a "
+                f"truncated range, not the range you stated"
+            )
 
         def build(ctx, smt):
             v = smt.BitVec(var_name, bits, ctx=ctx)
@@ -347,6 +372,17 @@ def self_test(engine: SMTVerificationEngine) -> list[str]:
     if not negative.is_unsat:
         failures.append(
             f"v < 0 over unsigned 8 bits must be UNSAT, backend answered {negative.status}"
+        )
+
+    # The guard against proving a truncated range must itself be enforced.
+    try:
+        engine.verify_integer_bounds("canary_width", 8, 0, 1 << 16, lambda v: v > 5)
+    except ValueError:
+        pass
+    else:
+        failures.append(
+            "bounds wider than the bit-width were accepted; the proof would be "
+            "about a truncated range"
         )
 
     return failures

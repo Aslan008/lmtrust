@@ -98,6 +98,65 @@ def test_verify_integer_bounds_finds_a_real_counterexample():
     assert result.model["damage"] > 500
 
 
+# ── Bounds must fit the bit-width, or the proof is about a different question ──
+
+
+def test_upper_bound_wider_than_the_width_is_rejected():
+    """1000 does not fit in 8 bits; proving over a truncated range is worthless."""
+    with pytest.raises(ValueError, match="does not fit in 8 bits"):
+        SMTVerificationEngine().verify_integer_bounds(
+            "x", 8, 0, 1000, lambda v: v > 5
+        )
+
+
+def test_negative_lower_bound_is_rejected():
+    """Bit-vectors are unsigned: a negative bound makes the range empty."""
+    with pytest.raises(ValueError, match="negative"):
+        SMTVerificationEngine().verify_integer_bounds(
+            "x", 32, -10, 100, lambda v: v > 5
+        )
+
+
+def test_full_unsigned_range_is_accepted():
+    """The widest legal 8-bit range must go through and be provable.
+
+    The crash condition only uses constants that also fit in 8 bits: a larger
+    literal would itself be truncated to the width before the comparison.
+    """
+    engine = SMTVerificationEngine()
+    result = engine.verify_integer_bounds("hp", 8, 0, 255, lambda v: v > 255)
+    assert result.is_unsat is True
+
+
+@pytest.mark.parametrize("bad", [1000.5, "1000"])
+def test_non_integer_bounds_are_rejected(bad):
+    with pytest.raises(ValueError):
+        SMTVerificationEngine().verify_integer_bounds(
+            "x", 32, 0, bad, lambda v: v > 5
+        )
+
+
+def test_self_test_catches_a_backend_that_ignores_the_width_guard():
+    """The canary must fail if the guard is ever removed."""
+    engine = SMTVerificationEngine()
+
+    class _Permissive:
+        """Pretends to verify, but accepts bounds that do not fit."""
+
+        def __init__(self, real):
+            self._real = real
+            self.available = real.available
+
+        def check_satisfiability(self, build_fn):
+            return self._real.check_satisfiability(build_fn)
+
+        def verify_integer_bounds(self, *args, **kwargs):
+            return None
+
+    failures = self_test(_Permissive(engine))
+    assert any("truncated range" in failure for failure in failures)
+
+
 def test_prove_equivalence_of_shift_and_multiply():
     result = SMTVerificationEngine().prove_equivalence(
         "x", 32, orig_fn=lambda x: x * 8, opt_fn=lambda x: x << 3
