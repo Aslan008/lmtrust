@@ -34,6 +34,8 @@ PICKLE = "Unpickling data executes arbitrary code"
 YAML_LOAD = "yaml.load() without an explicit safe Loader"
 TODO = "Unresolved TODO marker"
 PARSE_ERROR = "File does not parse"
+TAINT_SINK = "Untrusted input reaches 'eval()'"
+TAINT_CROSS = "Untrusted input reaches a sink through 'run_query()'"
 
 
 CORPUS: list[dict[str, Any]] = [
@@ -274,6 +276,66 @@ CORPUS: list[dict[str, Any]] = [
             "import subprocess\n"
             "def status():\n"
             "    return subprocess.run(['git', 'status'], capture_output=True, check=False)\n"
+        ),
+        "expected": [],
+    },
+    # ── Taint analysis: the value travelling to the sink ─────────────────
+    {
+        # Both passes fire and answer different questions: "eval is present"
+        # (pattern) and "attacker data reaches it" (taint).
+        "name": "taint_direct_into_sink",
+        "clean": False,
+        "source": (
+            "def handler():\n"
+            "    return eval(input())\n"
+        ),
+        "expected": [EVAL, TAINT_SINK],
+    },
+    {
+        # The flow crosses a function boundary — a same-line scan cannot see it.
+        "name": "taint_across_a_function_boundary",
+        "clean": False,
+        "source": (
+            "def run_query(sql):\n"
+            "    return cursor.execute(sql)\n"
+            "\n"
+            "def handler():\n"
+            "    user = input('query: ')\n"
+            "    return run_query(user)\n"
+        ),
+        "expected": [TAINT_CROSS],
+    },
+    {
+        "name": "clean_literal_sink_argument",
+        "clean": True,
+        "source": (
+            "import os\n"
+            "def run():\n"
+            "    return os.system('ls -la')\n"
+        ),
+        "expected": [],
+    },
+    {
+        # Sanitised input must not be reported as a flow to a query sink.
+        "name": "clean_sanitized_input",
+        "clean": True,
+        "source": (
+            "import shlex\n"
+            "def run(cursor):\n"
+            "    name = shlex.quote(input())\n"
+            "    return cursor.execute('SELECT * FROM t WHERE n=' + name)\n"
+        ),
+        "expected": [],
+    },
+    {
+        "name": "clean_tainted_value_only_logged",
+        "clean": True,
+        "source": (
+            "import logging\n"
+            "def run():\n"
+            "    value = input()\n"
+            "    logging.info('got %s', value)\n"
+            "    return 1\n"
         ),
         "expected": [],
     },

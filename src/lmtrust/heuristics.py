@@ -314,7 +314,16 @@ class _HeuristicVisitor(ast.NodeVisitor):
         elif isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
             module = func.value.id
             if module == "os" and func.attr in {"system", "popen"}:
-                self._add(
+                # A fixed literal command has nothing to inject into. Flagging it
+                # is the noise that gets a scanner switched off — the benchmark's
+                # clean control caught exactly this.
+                is_fixed_literal = (
+                    len(node.args) == 1
+                    and isinstance(node.args[0], ast.Constant)
+                    and isinstance(node.args[0].value, str)
+                )
+                if not is_fixed_literal:
+                    self._add(
                     DiagnosticKind.VULNERABILITY,
                     f"Shell command construction via 'os.{func.attr}()'",
                     self._fn,
@@ -552,6 +561,14 @@ def heuristic_audit(
         visitor = _HeuristicVisitor(is_test_file=_is_test_path(filename))
         visitor.visit(tree)
         findings.extend(visitor.findings)
+
+        # Second pass: follow external input across assignments and one level of
+        # function boundary. The rules above answer "is a sink present?"; this
+        # answers "does attacker data actually reach it?", which a same-line
+        # pattern cannot see. Imported lazily to keep the module graph acyclic.
+        from lmtrust.taint import taint_audit
+
+        findings.extend(taint_audit(source, filename))
 
     findings.extend(_textual_checks(source, filename))
 
