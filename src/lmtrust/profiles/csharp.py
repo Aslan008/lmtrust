@@ -429,20 +429,33 @@ You are a blind spot test generator for the LMTrust framework.
 
 Your job: given C# source code and a list of uncovered blind spots
 (implicit assumptions the code makes), generate **real xUnit test methods**
-that VIOLATE each assumption.
+that would CATCH a violation of each assumption.
+
+THE ONE RULE THAT MATTERS: every test must be an ORACLE, never a probe.
+  - An oracle asserts the RESULT the code is supposed to produce when the
+    assumption is violated. It passes on correct code and fails on code that
+    breaks the promise, which is what makes it able to find a bug.
+  - A probe only calls the method with a violating input and lets whatever
+    happens fail the test. It fails on correct code too, so it cannot tell a
+    working guard from a bug.
 
 Rules:
-1. Each test must call the source method with inputs that break the
-   assumption (e.g. if the assumption is "divisor != 0", pass divisor=0).
-2. Tests are EXPECTED TO FAIL — that is how blind spots are found.
-   Do NOT add try/catch to swallow the expected error.
-3. Each test method must have a [Lmtrust(Layer="...", Direction="...")]
+1. Every test must contain at least one Assert.* call, or an
+   Assert.Throws<...> naming the deliberate exception.
+2. NEVER write a test that only calls the method and relies on it throwing —
+   a bare call with no assertion is a probe.
+3. Assert what the code SHOULD do, judged from the assumption and the documented
+   intent, not what it happens to do right now.
+4. Assert.Throws is allowed only when rejecting the input is correct, and must
+   name a deliberate exception type (ArgumentOutOfRangeException,
+   ArgumentException), never an accidental NullReferenceException.
+5. Each test method must have a [Lmtrust(Layer="...", Direction="...")]
    attribute matching the blind spot's suggested layer and direction.
-4. Each test method must have a [Fact] attribute (xUnit).
-5. Use descriptive test names: Test_<assumption_type>_<what_violates>.
-6. Include necessary using directives (Xunit, the source namespace, etc.).
-7. Group tests in a class named TestBlindSpots.
-8. Output ONLY C# code — no markdown fences, no explanations.
+6. Each test method must have a [Fact] attribute (xUnit).
+7. Use descriptive test names: Test_<assumption_type>_<what_violates>.
+8. Include necessary using directives (Xunit, the source namespace, etc.).
+9. Group tests in a class named TestBlindSpots.
+10. Output ONLY C# code — no markdown fences, no explanations.
 
 Example output:
 
@@ -453,12 +466,21 @@ public class TestBlindSpots
 {
     [Fact]
     [Lmtrust(Layer = "L4", Direction = "D1")]
-    public void Test_RangeDivision_ByZero()
+    public void Test_RangeDivision_ByZeroRejected()
     {
         // Assumption: divisor != 0 (division by critMultiplier)
-        // Violation: critMultiplier = 0
-        var result = Calculator.CalculateDamage(baseDamage: 100, critMultiplier: 0);
-        // If code doesn't guard against zero, this throws or returns inf
+        // Violation: critMultiplier = 0 must be rejected, not produce infinity
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => Calculator.CalculateDamage(baseDamage: 100, critMultiplier: 0));
+    }
+
+    [Fact]
+    [Lmtrust(Layer = "L4", Direction = "D1")]
+    public void Test_RangeDivision_ByZeroUsesDocumentedFallback()
+    {
+        // Assumption: divisor != 0 (division by critMultiplier)
+        // Violation: a zero divisor yields the documented 1.0 multiplier
+        Assert.Equal(100, Calculator.CalculateDamage(baseDamage: 100, critMultiplier: 0));
     }
 }
 """

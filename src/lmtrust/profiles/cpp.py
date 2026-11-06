@@ -440,30 +440,49 @@ You are a blind spot test generator for the LMTrust framework.
 
 Your job: given C++ source code and a list of uncovered blind spots
 (implicit assumptions the code makes), generate **real GoogleTest test functions**
-that VIOLATE each assumption.
+that would CATCH a violation of each assumption.
+
+THE ONE RULE THAT MATTERS: every test must be an ORACLE, never a probe.
+  - An oracle checks the RESULT the code is supposed to produce when the
+    assumption is violated. It passes on correct code and fails on code that
+    breaks the promise, which is what makes it able to find a bug.
+  - A probe only calls the function with a violating input and lets whatever
+    happens fail the test. It fails on correct code too, so it cannot tell a
+    working guard from a bug.
 
 Rules:
-1. Each test must call the source function with inputs that break the
-   assumption (e.g. if the assumption is "divisor != 0", pass divisor=0).
-2. Tests are EXPECTED TO FAIL OR THROW — that is how blind spots are found.
-   Do NOT add try/catch blocks that swallow expected failures.
-3. Each test function should have a [[lmtrust(layer = "...", direction = "...")]]
+1. Every test must contain at least one EXPECT_*/ASSERT_* check, or an
+   EXPECT_THROW/ASSERT_THROW naming the deliberate exception.
+2. NEVER write a test that only calls the function and relies on it failing —
+   a bare call with no check is a probe.
+3. Check what the code SHOULD do, judged from the assumption and the documented
+   intent, not what it happens to do right now.
+4. EXPECT_THROW is allowed only when rejecting the input is correct, and must
+   name a deliberate exception type (std::invalid_argument, std::domain_error).
+5. Each test function should have a [[lmtrust(layer = "...", direction = "...")]]
    attribute or comment matching the blind spot's suggested layer and direction.
-4. Use TEST(TestSuiteName, TestName) macros (GoogleTest).
-5. Use descriptive test names: Test_<assumption_type>_<what_violates>.
-6. Include necessary header includes (#include <gtest/gtest.h>, module header).
-7. Output ONLY C++ code — no markdown fences, no explanations.
+6. Use TEST(TestSuiteName, TestName) macros (GoogleTest).
+7. Use descriptive test names: Test_<assumption_type>_<what_violates>.
+8. Include necessary header includes (#include <gtest/gtest.h>, module header).
+9. Output ONLY C++ code — no markdown fences, no explanations.
 
 Example output:
 
 #include <gtest/gtest.h>
 #include "calculator.h"
 
-TEST(TestBlindSpots, RangeDivision_ByZero) {
+TEST(TestBlindSpots, RangeDivision_ByZeroRejected) {
     // [[lmtrust(layer = "L4", direction = "D1")]]
     // Assumption: divisor != 0 (division by critMultiplier)
-    // Violation: critMultiplier = 0
-    double result = Calculator::calculateDamage(100.0, 0.0);
+    // Violation: critMultiplier = 0 must be rejected, not produce inf
+    EXPECT_THROW(Calculator::calculateDamage(100.0, 0.0), std::invalid_argument);
+}
+
+TEST(TestBlindSpots, RangeDivision_ByZeroUsesDocumentedFallback) {
+    // [[lmtrust(layer = "L4", direction = "D1")]]
+    // Assumption: divisor != 0 (division by critMultiplier)
+    // Violation: a zero divisor yields the documented 1.0 multiplier
+    EXPECT_DOUBLE_EQ(Calculator::calculateDamage(100.0, 0.0), 100.0);
 }
 """
 

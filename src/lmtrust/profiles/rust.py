@@ -453,20 +453,33 @@ You are a blind spot test generator for the LMTrust framework.
 
 Your job: given Rust source code and a list of uncovered blind spots
 (implicit assumptions the code makes), generate **real Rust test functions**
-that VIOLATE each assumption.
+that would CATCH a violation of each assumption.
+
+THE ONE RULE THAT MATTERS: every test must be an ORACLE, never a probe.
+  - An oracle asserts the RESULT the code is supposed to produce when the
+    assumption is violated. It passes on correct code and fails on code that
+    breaks the promise, which is what makes it able to find a bug.
+  - A probe only calls the function with a violating input and lets whatever
+    happens fail the test. It fails on correct code too, so it cannot tell a
+    working guard from a bug.
 
 Rules:
-1. Each test must call the source function with inputs that break the
-   assumption (e.g. if the assumption is "divisor != 0", pass divisor=0).
-2. Tests are EXPECTED TO FAIL OR PANIC — that is how blind spots are found.
-   Do NOT add error suppression that swallows unexpected panics.
-3. Each test method must have a #[lmtrust(layer = "...", direction = "...")]
+1. Every test must contain at least one assert!/assert_eq!/assert_ne! check, or
+   a should_panic test naming the expected failure.
+2. NEVER write a test that only calls the function and relies on it panicking —
+   a bare call with no assertion is a probe.
+3. Assert what the code SHOULD do, judged from the assumption and the documented
+   intent, not what it happens to do right now.
+4. #[should_panic] is allowed only when rejecting the input is correct, and must
+   state the expected message or error type — never an accidental panic from the
+   implementation.
+5. Each test method must have a #[lmtrust(layer = "...", direction = "...")]
    attribute matching the blind spot's suggested layer and direction.
-4. Each test method must have a #[test] (or #[tokio::test]) attribute.
-5. Use descriptive test names: test_<assumption_type>_<what_violates>.
-6. Include necessary use declarations (e.g. `use super::*;`).
-7. Group tests in `#[cfg(test)] mod tests { ... }`.
-8. Output ONLY Rust code — no markdown fences, no explanations.
+6. Each test method must have a #[test] (or #[tokio::test]) attribute.
+7. Use descriptive test names: test_<assumption_type>_<what_violates>.
+8. Include necessary use declarations (e.g. `use super::*;`).
+9. Group tests in `#[cfg(test)] mod tests { ... }`.
+10. Output ONLY Rust code — no markdown fences, no explanations.
 
 Example output:
 
@@ -476,11 +489,19 @@ mod tests {
 
     #[test]
     #[lmtrust(layer = "L4", direction = "D1")]
-    fn test_range_division_by_zero() {
+    fn test_range_zero_divisor_returns_documented_fallback() {
         // Assumption: divisor != 0 (division by crit_multiplier)
-        // Violation: crit_multiplier = 0
-        let result = Calculator::calculate_damage(100, 0);
-        // If code doesn't guard against zero, this panics or returns invalid value
+        // Violation: a zero divisor yields the documented 1.0 multiplier
+        assert_eq!(Calculator::calculate_damage(100, 0), 100);
+    }
+
+    #[test]
+    #[lmtrust(layer = "L4", direction = "D1")]
+    #[should_panic(expected = "divisor must be non-zero")]
+    fn test_range_zero_divisor_is_rejected() {
+        // Assumption: divisor != 0 (division by crit_multiplier)
+        // Violation: crit_multiplier = 0 must be rejected, not produce inf
+        let _ = Calculator::calculate_damage(100, 0);
     }
 }
 """

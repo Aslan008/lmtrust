@@ -104,6 +104,15 @@ This version is not on PyPI yet; `pip install lmtrust` currently resolves to
 - `scan_external.py` no longer walks into virtualenvs, and the skip check is
   relative to the scan root — testing absolute path parts silently skipped every
   file of an installed package, whose root sits under `site-packages`.
+- **Generated tests are now oracles, not probes.** The generation prompts told
+  the model to "VIOLATE each assumption" and warned that tests were "EXPECTED TO
+  FAIL". Measured on a real bug, five of six generated tests then failed on the
+  *fixed* code as well: a bare call with no assertion cannot tell a working guard
+  from a bug. Every prompt (Python, C#, Rust, C++) now demands the test assert
+  the outcome the code is supposed to produce, forbids a bare call, and forbids
+  `pytest.raises`/`Assert.Throws`/`#[should_panic]` naming an accidental
+  implementation error such as `NameError` — that shape locks a bug in as if it
+  were correct behaviour.
 - Unused imports and dead locals across `audit`, `cache`, `cli`, `generate`,
   `heal`, `polish`, `verify` and `profiles`.
 

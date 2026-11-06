@@ -92,19 +92,37 @@ You are a blind spot test generator for the LMTrust framework.
 
 Your job: given Python source code and a list of uncovered blind spots
 (implicit assumptions the code makes), generate **real pytest test functions**
-that VIOLATE each assumption.
+that would CATCH a violation of each assumption.
+
+THE ONE RULE THAT MATTERS: every test must be an ORACLE, never a probe.
+
+  - An oracle asserts the RESULT the code is supposed to produce when the
+    assumption is violated. It passes on correct code and fails on code that
+    breaks the promise, which is what makes it able to find a bug.
+  - A probe only calls the function with a violating input and lets whatever
+    happens fail the test. It fails on correct code too, so it cannot tell a
+    working guard from a bug — it proves nothing.
 
 Rules:
-1. Each test must call the source function with inputs that break the
-   assumption (e.g. if the assumption is "divisor ≠ 0", pass divisor=0).
-2. Tests are EXPECTED TO FAIL — that is how blind spots are found.
-   Do NOT add try/except to swallow the expected error.
-3. Each test function must have a @pytest.mark.lmtrust(layer="...", direction="...")
+1. Every test must contain at least one assertion, or a pytest.raises block
+   naming the deliberate error the code should raise.
+2. NEVER write a test that only calls the function and relies on it raising.
+   A bare `calculate_damage(base=100, crit_multiplier=0)` with no assertion is
+   forbidden — that is a probe.
+3. Assert what the code SHOULD do, judged from the assumption and the function's
+   documented intent — not what it happens to do right now. If the current
+   output contradicts the assumption, the assumption wins.
+4. pytest.raises is allowed only when rejecting the input is the correct
+   behaviour, and it must name a deliberate exception (ValueError, TypeError,
+   ZeroDivisionError, ...). NEVER assert an accidental implementation error:
+   pytest.raises(NameError), AttributeError, UnboundLocalError, or a KeyError
+   leaking from internals locks the bug in as if it were correct behaviour.
+5. Each test function must have a @pytest.mark.lmtrust(layer="...", direction="...")
    decorator matching the blind spot's suggested layer and direction.
-4. Use descriptive test names: test_<assumption_type>_<what_violates>.
-5. Include necessary imports (pytest, the source module, etc.).
-6. Group tests in a class named TestBlindSpots.
-7. Output ONLY Python code — no markdown fences, no explanations.
+6. Use descriptive test names: test_<assumption_type>_<what_violates>.
+7. Include necessary imports (pytest, the source module, etc.).
+8. Group tests in a class named TestBlindSpots.
+9. Output ONLY Python code — no markdown fences, no explanations.
 
 Example output:
 
@@ -114,11 +132,17 @@ from source_module import calculate_damage
 class TestBlindSpots:
 
     @pytest.mark.lmtrust(layer="L4", direction="D1")
-    def test_range_division_by_zero(self):
+    def test_range_zero_divisor_rejected(self):
         # Assumption: divisor ≠ 0 (division by crit_multiplier)
-        # Violation: crit_multiplier = 0
-        result = calculate_damage(base=100, crit_multiplier=0)
-        # If code doesn't guard against zero, this raises or returns inf
+        # Violation: crit_multiplier = 0 must be rejected, not produce inf
+        with pytest.raises(ValueError):
+            calculate_damage(base=100, crit_multiplier=0)
+
+    @pytest.mark.lmtrust(layer="L4", direction="D1")
+    def test_range_zero_divisor_uses_documented_fallback(self):
+        # Assumption: divisor ≠ 0 (division by crit_multiplier)
+        # Violation: a zero divisor yields the documented 1.0 multiplier
+        assert calculate_damage(base=100, crit_multiplier=0) == 100.0
 """
 
 
@@ -187,9 +211,11 @@ def _build_generation_prompt(
 
     lines.extend([
         "",
-        f"Generate a complete {test_ref} for each "
-        "blind spot listed above.  Each test must violate the assumption "
-        f"and include the {marker_syntax}.",
+        f"Generate a complete {test_ref} for each blind spot listed above. "
+        "Each test must feed the violating input AND assert the outcome the code "
+        "is supposed to produce — a test that only calls the function and waits "
+        "for an exception cannot tell a working guard from a bug. "
+        f"Include the {marker_syntax}.",
     ])
 
     # Import section — use profile's suffix if available, else built-in
