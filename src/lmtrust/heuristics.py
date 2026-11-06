@@ -13,7 +13,9 @@ without a model.
 from __future__ import annotations
 
 import ast
+import io
 import re
+import tokenize
 
 from lmtrust.analyze import DiagnosticFinding, DiagnosticKind
 
@@ -391,32 +393,63 @@ _DIV_ZERO_RE = re.compile(r"/[ \t]*0+(?![0-9.])")
 _INLINE_COMMENT_RE = re.compile(r"(//|--|/\*)")
 
 
-def _line_of(source: str, index: int) -> int:
-    return source.count("\n", 0, index) + 1
+def _todo_finding(marker: str, line: int) -> DiagnosticFinding:
+    return _mk(
+        DiagnosticKind.CODE_SMELL,
+        f"Unresolved {marker} marker",
+        "<module>",
+        line,
+        f"The source still carries a {marker} marker, which usually "
+        "means incomplete work was shipped.",
+        "grep the file for the marker",
+        "L9",
+        "D10",
+        "LOW",
+    )
+
+
+def _python_todo_findings(source: str) -> list[DiagnosticFinding]:
+    """Report TODO markers only where they are comments.
+
+    Scanning raw text would also match the marker *inside* a string literal —
+    every file that merely mentions "TODO" (including this module's own regex)
+    would report itself as unfinished work.
+    """
+    findings: list[DiagnosticFinding] = []
+    try:
+        tokens = tokenize.generate_tokens(io.StringIO(source).readline)
+        for token in tokens:
+            if token.type != tokenize.COMMENT:
+                continue
+            for match in _TODO_RE.finditer(token.string):
+                findings.append(_todo_finding(match.group(1), token.start[0]))
+                if len(findings) >= MAX_FINDINGS:
+                    return findings
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return findings
+    return findings
+
+
+def _strip_strings(line: str) -> str:
+    """Blank out quoted segments so marker text inside a string is ignored."""
+    return re.sub(r'"[^"]*"|\'[^\']*\'', '""', line)
 
 
 def _textual_checks(source: str, filename: str) -> list[DiagnosticFinding]:
     """Very low-noise scan that works for any supported language."""
     findings: list[DiagnosticFinding] = []
-    for match in _TODO_RE.finditer(source):
-        if len(findings) >= MAX_FINDINGS:
-            break
-        findings.append(
-            _mk(
-                DiagnosticKind.CODE_SMELL,
-                f"Unresolved {match.group(1)} marker",
-                "<module>",
-                _line_of(source, match.start()),
-                f"The source still carries a {match.group(1)} marker, which usually "
-                "means incomplete work was shipped.",
-                "grep the file for the marker",
-                "L9",
-                "D10",
-                "LOW",
-            )
-        )
+    is_python = filename.endswith((".py", ".pyi"))
 
-    if filename.endswith(".py"):
+    if is_python:
+        findings.extend(_python_todo_findings(source))
+    else:
+        for line_no, line in enumerate(source.splitlines(), 1):
+            if len(findings) >= MAX_FINDINGS:
+                break
+            for match in _TODO_RE.finditer(_strip_strings(line)):
+                findings.append(_todo_finding(match.group(1), line_no))
+
+    if is_python:
         return findings  # the AST pass already covers division by zero
 
     for line_no, line in enumerate(source.splitlines(), 1):

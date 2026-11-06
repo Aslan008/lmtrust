@@ -216,6 +216,22 @@ def test_todo_marker_is_reported():
     assert found[0].severity == "LOW"
 
 
+def test_todo_inside_a_string_literal_is_not_a_marker():
+    """A file that merely *mentions* the marker must not report itself."""
+    source = 'MARKERS = r"\\b(TODO|FIXME|XXX|HACK)\\b"\n'
+    assert heuristic_audit(source, "a.py") == []
+
+
+def test_todo_inside_a_docstring_is_not_a_marker():
+    source = 'def f():\n    """Handles TODO items."""\n    return 1\n'
+    assert heuristic_audit(source, "a.py") == []
+
+
+def test_non_python_todo_inside_a_string_is_not_a_marker():
+    source = 'const char* s = "TODO later";\n'
+    assert heuristic_audit(source, "a.cpp", language="cpp") == []
+
+
 def test_non_python_division_by_zero():
     source = "int f() {\n    return 10 / 0;\n}\n"
     found = heuristic_audit(source, "a.cpp", language="cpp")
