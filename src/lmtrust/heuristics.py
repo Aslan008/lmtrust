@@ -213,7 +213,7 @@ class _HeuristicVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Compare(self, node: ast.Compare) -> None:
-        for op, comparator in zip(node.ops, node.comparators):
+        for op, comparator in zip(node.ops, node.comparators, strict=True):
             if not isinstance(op, (ast.Eq, ast.NotEq)):
                 continue
             literal = isinstance(comparator, ast.Constant) and (

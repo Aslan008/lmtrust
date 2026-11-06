@@ -15,11 +15,9 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Optional
 
 from lmtrust.analyze import AnalysisResult, Assumption, Invariant
 from lmtrust.coverage import CoverageMatrix
-
 
 # ─── Data Structures ───────────────────────────────────────────────────────────
 
@@ -225,7 +223,7 @@ class BlindSpotReport:
 
 def map_assumptions(
     analysis_result: AnalysisResult,
-    coverage_matrix: Optional[CoverageMatrix] = None,
+    coverage_matrix: CoverageMatrix | None = None,
 ) -> BlindSpotReport:
     """Cross-reference LLM-extracted assumptions with a coverage matrix.
 

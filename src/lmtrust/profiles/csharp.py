@@ -20,13 +20,13 @@ import json
 import re
 import subprocess
 from pathlib import Path
+from typing import Any
 
 from lmtrust.profile import (
     FunctionInfo,
     TestError,
     TestRunResult,
 )
-
 
 # ─── Tool resolution ──────────────────────────────────────────────────────────
 
@@ -95,7 +95,7 @@ class CSharpProfile:
         command: str,
         source: str,
         extra_args: list[str] | None = None,
-    ) -> object:
+    ) -> Any:
         """Call lmtrust-csharp tool, pass source via stdin, parse JSON output.
 
         Raises RuntimeError if the tool exits with a non-zero code.
@@ -514,7 +514,7 @@ public class TestBlindSpots
                 lines.extend([
                     "",
                     f"    // Layer: {layer} — {class_name}",
-                    f"    [Fact]",
+                    "    [Fact]",
                     f'    [Lmtrust(Layer = "{layer}", Direction = "D10")]',
                     f"    public void {test_name}()",
                     "    {",

@@ -24,31 +24,31 @@ from lmtrust.analyze import (
     audit_file,
 )
 from lmtrust.audit import (
-    run_audit,
     format_audit_terminal,
+    run_audit,
     write_audit_report,
 )
-from lmtrust.polish import (
-    run_polish,
-    format_polish_terminal,
-    format_polish_diff,
-    write_polish_report,
-)
-from lmtrust.heal import heal_file
-from lmtrust.smt_solver import (
-    is_smt_available,
-    SMTResult,
-    SMTVerificationEngine,
-)
+from lmtrust.coverage import analyze_coverage
 from lmtrust.diff import (
     get_changed_files,
     get_changed_functions,
 )
-from lmtrust.coverage import analyze_coverage
+from lmtrust.heal import heal_file
+from lmtrust.polish import (
+    format_polish_diff,
+    format_polish_terminal,
+    run_polish,
+    write_polish_report,
+)
+from lmtrust.profiles import detect_language, get_profile
 from lmtrust.report import ScaffoldInfo, generate_report
 from lmtrust.scaffold import scaffold_tests
+from lmtrust.smt_solver import (
+    SMTResult,
+    SMTVerificationEngine,
+    is_smt_available,
+)
 from lmtrust.verify import format_result, run_mutmut
-from lmtrust.profiles import get_profile, detect_language
 
 
 def _derive_module_import(file_path: str) -> str:
@@ -577,8 +577,8 @@ def run(file_path, test_file, output, report_path, verify, model, base_url, fmt,
     """
     import os
 
-    from lmtrust.map import map_assumptions
     from lmtrust.generate import generate_file
+    from lmtrust.map import map_assumptions
 
     api_key = os.environ.get("OPENAI_API_KEY", "")
     if not api_key and not base_url:
@@ -939,6 +939,7 @@ def audit_cmd(
             click.echo(json.dumps([r.to_dict() for r in results], indent=2, ensure_ascii=False))
         elif fmt == "sarif":
             import json
+
             from lmtrust.audit import format_combined_sarif
             click.echo(json.dumps(format_combined_sarif(results), indent=2, ensure_ascii=False))
 
@@ -1236,6 +1237,7 @@ def review_cmd(
             click.echo(json.dumps([r.to_dict() for r in results], indent=2, ensure_ascii=False))
         elif fmt == "sarif":
             import json
+
             from lmtrust.audit import format_combined_sarif
             click.echo(json.dumps(format_combined_sarif(results), indent=2, ensure_ascii=False))
 
@@ -1285,8 +1287,8 @@ def prove_cmd(target, threads, bits):
         click.secho("  Note: No spec files (spec_*.py or verify_*.py) found for automated verification.", fg="yellow")
         return
 
-    import inspect
     import importlib.util
+    import inspect
 
     total_proven = 0
     total_violations = 0

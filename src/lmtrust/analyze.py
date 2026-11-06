@@ -14,15 +14,15 @@ import json
 import os
 import re
 import warnings
-from dataclasses import dataclass, field, asdict
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Protocol, runtime_checkable
+from typing import Any, ClassVar, Protocol, runtime_checkable
 
 # Imported explicitly (not via the package) so this stays acyclic: lmtrust/__init__
 # imports this module, and _meta imports nothing from lmtrust.
 from lmtrust._meta import PROJECT_URL as _PROJECT_URL
 from lmtrust._meta import __version__ as _PACKAGE_VERSION
-
 
 # ─── Exceptions ────────────────────────────────────────────────────────────────
 
@@ -45,7 +45,8 @@ class DiagnosticKind:
     PERFORMANCE = "PERFORMANCE"
     CONTRACT_GAP = "CONTRACT_GAP"
 
-    ALL = {
+    # ClassVar: DiagnosticKind is a constant namespace, never instantiated.
+    ALL: ClassVar[set[str]] = {
         LOGIC_BUG,
         INCONSISTENCY,
         VULNERABILITY,
@@ -286,7 +287,7 @@ class PolishResult:
             lines.append(f"# Before ({s.function}):")
             lines.append(s.before_snippet)
             lines.append("")
-            lines.append(f"# After (Polished):")
+            lines.append("# After (Polished):")
             lines.append(s.after_snippet)
             lines.append("```")
             lines.append("")
@@ -646,7 +647,7 @@ def _build_user_prompt(
             f"Ignore all other functions in the file. "
             f"Only return assumptions and invariants for the listed functions.\n\n"
         )
-    prompt += f"Return JSON with 'assumptions' and 'invariants' arrays as specified."
+    prompt += "Return JSON with 'assumptions' and 'invariants' arrays as specified."
     return prompt
 
 
@@ -730,18 +731,18 @@ def _parse_response(text: str) -> tuple[list[Assumption], list[Invariant]]:
     if isinstance(assumptions_raw, list):
         for entry in assumptions_raw:
             if isinstance(entry, dict):
-                parsed = _parse_assumption(entry)
-                if parsed is not None:
-                    assumptions.append(parsed)
+                parsed_assumption = _parse_assumption(entry)
+                if parsed_assumption is not None:
+                    assumptions.append(parsed_assumption)
 
     invariants: list[Invariant] = []
     invariants_raw = data.get("invariants", [])
     if isinstance(invariants_raw, list):
         for entry in invariants_raw:
             if isinstance(entry, dict):
-                parsed = _parse_invariant(entry)
-                if parsed is not None:
-                    invariants.append(parsed)
+                parsed_invariant = _parse_invariant(entry)
+                if parsed_invariant is not None:
+                    invariants.append(parsed_invariant)
 
     return assumptions, invariants
 

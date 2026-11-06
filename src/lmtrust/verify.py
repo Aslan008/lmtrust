@@ -14,7 +14,6 @@ import subprocess
 import sys
 from dataclasses import dataclass
 
-
 # ── Data classes ─────────────────────────────────────────────────────────────
 
 
@@ -28,7 +27,7 @@ class VerifyResult:
     skipped: int = 0
     total: int = 0
     kill_score: float = 0.0
-    survived_ids: list[str] = None
+    survived_ids: list[str] | None = None
     raw_output: str = ""
 
     def __post_init__(self):
@@ -155,8 +154,8 @@ def _run_command(cmd: list[str], cwd: str | None = None) -> subprocess.Completed
             cwd=cwd,
             timeout=300,
         )
-    except subprocess.TimeoutExpired:
-        raise RuntimeError(f'Command timed out after 300 seconds: {cmd}')
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError(f'Command timed out after 300 seconds: {cmd}') from exc
 
 
 # ── WSL helpers (Windows-only) ───────────────────────────────────────────────

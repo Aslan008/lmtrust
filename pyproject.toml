@@ -45,10 +45,12 @@ Issues = "https://github.com/Aslan008/lmtrust/issues"
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=7.0",
-    "pytest-cov",
-    "mutmut>=2.4",
-    "hypothesis>=6.0",
+"pytest>=7.0",
+"pytest-cov",
+"mutmut>=2.4",
+"hypothesis>=6.0",
+"ruff>=0.6",
+"mypy>=1.10",
 ]
 hypothesis = [
     "hypothesis>=6.0",
@@ -73,3 +75,42 @@ testpaths = ["tests"]
 [tool.mutmut]
 paths_to_mutate = "src/lmtrust/"
 tests_dir = "tests/"
+
+# ─── Lint ─────────────────────────────────────────────────────────────────────
+# An explicit rule set so the gate means the same thing on every machine:
+# pyflakes, pycodestyle errors, import order, pyupgrade, bugbear, simplifications,
+# performance and ruff-specific checks. Style-only rules are deliberately out.
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "RUF"]
+ignore = [
+    "E501",    # line length is not enforced; wrapping is a review concern
+    "B008",    # function call in default argument (dataclass-style sentinels)
+    "E741",    # single-letter names are used deliberately in math helpers
+    "RUF001",  # em/en dashes and box-drawing glyphs are intentional in output
+    "RUF005",  # collection concatenation is fine where it reads better
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Generated fixtures and the dogfood suite intentionally contain odd constructs
+# (planted bugs, deliberately broken snippets).
+"tests/dogfood/*" = ["E", "F", "B", "SIM", "UP", "RUF"]
+
+# ─── Types ────────────────────────────────────────────────────────────────────
+[tool.mypy]
+python_version = "3.10"
+files = ["src/lmtrust"]
+ignore_missing_imports = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+
+# ─── Coverage ─────────────────────────────────────────────────────────────────
+[tool.coverage.run]
+source = ["lmtrust"]
+
+[tool.coverage.report]
+fail_under = 85

@@ -18,7 +18,7 @@ from lmtrust.analyze import (
     LLMProvider,
     audit_file,
 )
-from lmtrust.profiles import LanguageProfile, get_profile, detect_language
+from lmtrust.profiles import LanguageProfile, detect_language, get_profile
 
 
 def run_audit(

@@ -22,13 +22,13 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Any
 
 from lmtrust.profile import (
     FunctionInfo,
     TestError,
     TestRunResult,
 )
-
 
 # ─── Tool resolution ──────────────────────────────────────────────────────────
 
@@ -93,7 +93,7 @@ class CppProfile:
         command: str,
         source: str,
         extra_args: list[str] | None = None,
-    ) -> object:
+    ) -> Any:
         """Call lmtrust-cpp tool, pass source via stdin, parse JSON output.
 
         Raises RuntimeError if the tool exits with a non-zero code.

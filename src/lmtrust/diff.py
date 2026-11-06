@@ -15,6 +15,10 @@ import ast
 import re
 import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # pragma: no cover - import cycle guard, typing only
+    from lmtrust.profile import LanguageProfile
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
@@ -23,7 +27,7 @@ from pathlib import Path
 def get_changed_files(
     ref: str = "HEAD",
     repo_dir: str | Path = ".",
-    profile: object | None = None,
+    profile: LanguageProfile | None = None,
 ) -> list[Path]:
     """Return a list of changed source files since *ref*.
 
@@ -84,7 +88,7 @@ def get_changed_functions(
     file_path: str | Path,
     ref: str = "HEAD",
     repo_dir: str | Path | None = None,
-    profile: object | None = None,
+    profile: LanguageProfile | None = None,
 ) -> list[str]:
     """Return names of functions/methods changed in *file_path* since *ref*.
 

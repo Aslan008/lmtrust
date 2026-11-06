@@ -20,57 +20,24 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
-from dataclasses import dataclass, field
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, Optional
-
 
 # ─── Data Structures ───────────────────────────────────────────────────────────
+# Aliases, not copies. TestRunResult / TestError in lmtrust.profile are the
+# language-agnostic versions of exactly these structures. Two separate classes
+# with identical fields meant run_tests() returned a type its own protocol did
+# not declare, which type checking flagged in four call sites.
+from lmtrust.profile import TestError as PytestError
+from lmtrust.profile import TestRunResult as PytestResult
 
-
-@dataclass
-class PytestError:
-    """A single ERROR entry from pytest output."""
-
-    test_name: str
-    error_type: str
-    error_message: str
-    traceback: str = ""
-
-    def __str__(self) -> str:
-        return f"{self.test_name}: {self.error_type}: {self.error_message}"
-
-
-@dataclass
-class PytestResult:
-    """Parsed result of a pytest run."""
-
-    exit_code: int
-    output: str
-    errors: list[PytestError] = field(default_factory=list)
-    failed_count: int = 0
-    passed_count: int = 0
-    error_count: int = 0
-
-    @property
-    def has_errors(self) -> bool:
-        """True if there are ERROR entries (broken test setup)."""
-        return self.error_count > 0
-
-    @property
-    def is_clean(self) -> bool:
-        """True if no ERROR entries (FAILED is OK — blind spots found)."""
-        return not self.has_errors
-
-    def summary(self) -> str:
-        parts = []
-        if self.passed_count:
-            parts.append(f"{self.passed_count} passed")
-        if self.failed_count:
-            parts.append(f"{self.failed_count} failed")
-        if self.error_count:
-            parts.append(f"{self.error_count} errors")
-        return ", ".join(parts) or "no results"
+__all__ = [
+    "PytestError",
+    "PytestResult",
+    "format_errors_for_prompt",
+    "parse_pytest_output",
+    "run_pytest_sandbox",
+]
 
 
 # ─── Pytest Runner ─────────────────────────────────────────────────────────────
@@ -78,7 +45,7 @@ class PytestResult:
 
 def run_pytest_sandbox(
     file_path: str | Path,
-    runner: Optional[Callable[..., subprocess.CompletedProcess]] = None,
+    runner: Callable[..., subprocess.CompletedProcess] | None = None,
     extra_args: list[str] | None = None,
     timeout: int = 60,
 ) -> PytestResult:

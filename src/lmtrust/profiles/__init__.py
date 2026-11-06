@@ -9,10 +9,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from lmtrust.profile import LanguageProfile
-from lmtrust.profiles.python import PythonProfile
-from lmtrust.profiles.csharp import CSharpProfile
-from lmtrust.profiles.rust import RustProfile
 from lmtrust.profiles.cpp import CppProfile
+from lmtrust.profiles.csharp import CSharpProfile
+from lmtrust.profiles.python import PythonProfile
+from lmtrust.profiles.rust import RustProfile
 
 
 def get_profile(language: str = "python") -> LanguageProfile:

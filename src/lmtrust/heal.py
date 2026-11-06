@@ -23,7 +23,8 @@ from lmtrust.analyze import (
     OpenAIProvider,
     audit_file,
 )
-from lmtrust.profiles import LanguageProfile, get_profile, detect_language
+from lmtrust.profiles import LanguageProfile, detect_language, get_profile
+from lmtrust.sandbox import run_pytest_sandbox
 
 
 @dataclass
@@ -86,9 +87,6 @@ def _strip_fences(text: str) -> str:
     return text.strip()
 
 
-from lmtrust.sandbox import run_pytest_sandbox
-
-
 def heal_file(
     file_path: str | Path,
     finding: DiagnosticFinding | None = None,
@@ -147,7 +145,9 @@ def heal_file(
     error_msg = ""
     attempt = 0
 
-    for attempt in range(1, max_retries + 1):
+    # `attempt` is read after the loop (error message and attempts_made), so it
+    # is deliberately not prefixed with an underscore.
+    for attempt in range(1, max_retries + 1):  # noqa: B007
         patch_user_prompt = (
             f"Fix the following defect in the source code.\n\n"
             f"File: {path.name}\n"

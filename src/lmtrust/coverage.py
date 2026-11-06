@@ -17,6 +17,10 @@ from __future__ import annotations
 import ast
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # pragma: no cover - import cycle guard, typing only
+    from lmtrust.profile import LanguageProfile
 
 # ── Constants ────────────────────────────────────────────────────────────────
 
@@ -441,7 +445,7 @@ def _parse_test_file(source: str, filename: str = "<unknown>") -> list[TestItem]
 
 def analyze_coverage(
     test_path: str | Path,
-    profile: object | None = None,
+    profile: LanguageProfile | None = None,
 ) -> CoverageMatrix:
     """Analyze a test file and return its Layer x Direction coverage matrix.
 
@@ -467,7 +471,7 @@ def analyze_coverage(
 def analyze_coverage_string(
     source: str,
     filename: str = "<string>",
-    profile: object | None = None,
+    profile: LanguageProfile | None = None,
 ) -> CoverageMatrix:
     """Analyze test source code from a string (for testing).
 

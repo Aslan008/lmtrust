@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+
 from lmtrust.analyze import (
     LLMProvider,
     PolishResult,
     polish_file,
 )
-from lmtrust.profiles import LanguageProfile, get_profile, detect_language
+from lmtrust.profiles import LanguageProfile, detect_language, get_profile
 
 
 def run_polish(

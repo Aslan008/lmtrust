@@ -11,151 +11,150 @@ via SKILL.md — this framework does NOT replace them.
 """
 
 from lmtrust._meta import __version__  # noqa: F401  (public re-export)
-
-from lmtrust.coverage import CoverageMatrix, TestItem, analyze_coverage
-from lmtrust.verify import VerifyResult, run_mutmut, parse_mutmut_results
-from lmtrust.report import generate_report
-from lmtrust.scaffold import scaffold_tests
 from lmtrust.analyze import (
     AnalysisResult,
+    AnalyzeError,
     Assumption,
+    AuditResult,
+    CallableProvider,
+    DiagnosticFinding,
+    DiagnosticKind,
     Invariant,
     LLMProvider,
-    CallableProvider,
     OpenAIProvider,
-    AnalyzeError,
-    analyze_source,
-    analyze_file,
-    DiagnosticKind,
-    DiagnosticFinding,
-    AuditResult,
-    PolishSuggestion,
     PolishResult,
-    audit_source,
+    PolishSuggestion,
+    analyze_file,
+    analyze_source,
     audit_file,
-    polish_source,
+    audit_source,
     polish_file,
+    polish_source,
 )
 from lmtrust.audit import (
-    run_audit,
     format_audit_terminal,
-    write_audit_report,
     format_combined_sarif,
+    run_audit,
+    write_audit_report,
 )
-from lmtrust.heuristics import heuristic_audit
-from lmtrust.polish import (
-    run_polish,
-    format_polish_terminal,
-    format_polish_diff,
-    write_polish_report,
+from lmtrust.cache import CacheProvider
+from lmtrust.coverage import CoverageMatrix, TestItem, analyze_coverage
+from lmtrust.diff import get_changed_files, get_changed_functions
+from lmtrust.generate import (
+    BatchResult,
+    GeneratedTests,
+    GenerateError,
+    generate_batch,
+    generate_file,
+    generate_tests,
 )
 from lmtrust.heal import (
     HealResult,
     heal_file,
 )
-from lmtrust.smt_solver import (
-    is_smt_available,
-    get_smt_module,
-    SMTResult,
-    SMTVerificationEngine,
-)
+from lmtrust.heuristics import heuristic_audit
 from lmtrust.map import BlindSpot, BlindSpotReport, map_assumptions
-from lmtrust.generate import (
-    GeneratedTests,
-    GenerateError,
-    generate_tests,
-    generate_file,
-    BatchResult,
-    generate_batch,
+from lmtrust.polish import (
+    format_polish_diff,
+    format_polish_terminal,
+    run_polish,
+    write_polish_report,
 )
-from lmtrust.cache import CacheProvider
-from lmtrust.sandbox import (
-    PytestError,
-    PytestResult,
-    run_pytest_sandbox,
-    parse_pytest_output,
-    format_errors_for_prompt,
-)
-from lmtrust.diff import get_changed_files, get_changed_functions
 from lmtrust.profile import (
+    FunctionInfo,
     LanguageProfile,
     TestError,
     TestRunResult,
-    FunctionInfo,
 )
-from lmtrust.profiles import get_profile, detect_language
-from lmtrust.profiles.python import PythonProfile
-from lmtrust.profiles.csharp import CSharpProfile
-from lmtrust.profiles.rust import RustProfile
+from lmtrust.profiles import detect_language, get_profile
 from lmtrust.profiles.cpp import CppProfile
+from lmtrust.profiles.csharp import CSharpProfile
+from lmtrust.profiles.python import PythonProfile
+from lmtrust.profiles.rust import RustProfile
+from lmtrust.report import generate_report
+from lmtrust.sandbox import (
+    PytestError,
+    PytestResult,
+    format_errors_for_prompt,
+    parse_pytest_output,
+    run_pytest_sandbox,
+)
+from lmtrust.scaffold import scaffold_tests
+from lmtrust.smt_solver import (
+    SMTResult,
+    SMTVerificationEngine,
+    get_smt_module,
+    is_smt_available,
+)
+from lmtrust.verify import VerifyResult, parse_mutmut_results, run_mutmut
 
 __all__ = [
-    "CoverageMatrix",
-    "TestItem",
-    "analyze_coverage",
-    "VerifyResult",
-    "run_mutmut",
-    "parse_mutmut_results",
-    "generate_report",
-    "scaffold_tests",
     "AnalysisResult",
-    "Assumption",
-    "Invariant",
-    "LLMProvider",
-    "CallableProvider",
-    "OpenAIProvider",
     "AnalyzeError",
-    "analyze_source",
-    "analyze_file",
-    "DiagnosticKind",
-    "DiagnosticFinding",
+    "Assumption",
     "AuditResult",
-    "PolishSuggestion",
-    "PolishResult",
-    "audit_source",
-    "audit_file",
-    "polish_source",
-    "polish_file",
-    "run_audit",
-    "format_audit_terminal",
-    "write_audit_report",
-    "format_combined_sarif",
-    "heuristic_audit",
-    "run_polish",
-    "format_polish_terminal",
-    "format_polish_diff",
-    "write_polish_report",
-    "HealResult",
-    "heal_file",
-    "is_smt_available",
-    "get_smt_module",
-    "SMTResult",
-    "SMTVerificationEngine",
+    "BatchResult",
     "BlindSpot",
     "BlindSpotReport",
-    "map_assumptions",
-    "GeneratedTests",
-    "GenerateError",
-    "generate_tests",
-    "generate_file",
-    "BatchResult",
-    "generate_batch",
+    "CSharpProfile",
     "CacheProvider",
+    "CallableProvider",
+    "CoverageMatrix",
+    "CppProfile",
+    "DiagnosticFinding",
+    "DiagnosticKind",
+    "FunctionInfo",
+    "GenerateError",
+    "GeneratedTests",
+    "HealResult",
+    "Invariant",
+    "LLMProvider",
+    "LanguageProfile",
+    "OpenAIProvider",
+    "PolishResult",
+    "PolishSuggestion",
     "PytestError",
     "PytestResult",
-    "run_pytest_sandbox",
-    "parse_pytest_output",
+    "PythonProfile",
+    "RustProfile",
+    "SMTResult",
+    "SMTVerificationEngine",
+    "TestError",
+    "TestItem",
+    "TestRunResult",
+    "VerifyResult",
+    "analyze_coverage",
+    "analyze_file",
+    "analyze_source",
+    "audit_file",
+    "audit_source",
+    "detect_language",
+    "format_audit_terminal",
+    "format_combined_sarif",
     "format_errors_for_prompt",
+    "format_polish_diff",
+    "format_polish_terminal",
+    "generate_batch",
+    "generate_file",
+    "generate_report",
+    "generate_tests",
     "get_changed_files",
     "get_changed_functions",
-    "LanguageProfile",
-    "TestError",
-    "TestRunResult",
-    "FunctionInfo",
     "get_profile",
-    "detect_language",
-    "PythonProfile",
-    "CSharpProfile",
-    "RustProfile",
-    "CppProfile",
+    "get_smt_module",
+    "heal_file",
+    "heuristic_audit",
+    "is_smt_available",
+    "map_assumptions",
+    "parse_mutmut_results",
+    "parse_pytest_output",
+    "polish_file",
+    "polish_source",
+    "run_audit",
+    "run_mutmut",
+    "run_polish",
+    "run_pytest_sandbox",
+    "scaffold_tests",
+    "write_audit_report",
+    "write_polish_report",
 ]

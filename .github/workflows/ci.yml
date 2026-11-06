@@ -6,42 +6,106 @@ on:
   pull_request:
     branches: [main, master]
 
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
+jobs:
+  # ── Static gates: fast, and they catch real defects before tests run ────────
+  lint:
+    name: Lint & types
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Ruff (rule set pinned in pyproject.toml)
+        run: ruff check src/lmtrust
+
+      - name: Mypy
+        run: mypy
+
+  # ── Test matrix ────────────────────────────────────────────────────────────
+  test:
+    name: Test ${{ matrix.os }} / py${{ matrix.python-version }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # requires-python is >=3.10, so the floor must actually be exercised.
+        # 3.14 is the newest interpreter the project is developed against.
+        include:
+          - { os: ubuntu-latest, python-version: "3.10" }
+          - { os: ubuntu-latest, python-version: "3.11" }
+          - { os: ubuntu-latest, python-version: "3.12" }
+          - { os: ubuntu-latest, python-version: "3.13" }
+          - { os: ubuntu-latest, python-version: "3.14" }
+          # verify.py has WSL-specific branches (`_is_windows`) that never run
+          # on Linux; one Windows job keeps them honest.
+          - { os: windows-latest, python-version: "3.12" }
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Install dependencies
+      - name: Install
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev,analyze]"
 
-      - name: Run unit tests
-        run: |
-          python -m pytest tests/ tests/dogfood/ --tb=short -q
-
-      - name: Run new feature tests (diff, granular coverage, json mode, batch)
-        run: |
-          python -m pytest tests/test_diff.py tests/test_granular_coverage.py tests/test_json_mode.py tests/test_batch.py --tb=short -v
-
-      - name: Run generated blind-spot tests
-        run: |
-          python -m pytest reports/generated/ --tb=short -q -o python_files="test_blind_spots_*.py" || true
+      # Coverage floor lives in [tool.coverage.report] fail_under — the run
+      # fails if the project regresses below it.
+      - name: Tests with coverage gate
+        run: python -m pytest tests -q --cov --cov-report=term-missing
 
       - name: Upload coverage report
-        if: always()
+        if: always() && matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-report-${{ matrix.python-version }}
-          path: reports/
+          name: coverage-report
+          path: .coverage
+          retention-days: 7
+
+  # ── Packaging: the wheel must build and carry valid metadata ───────────────
+  build:
+    name: Build & metadata
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install build twine
+
+      - name: Build sdist and wheel
+        run: python -m build
+
+      - name: Twine metadata check
+        run: twine check dist/*
+
+      - name: Verify the wheel installs and imports
+        run: |
+          pip install dist/*.whl
+          python -c "import lmtrust; print('installed', lmtrust.__version__)"
+          lmtrust --help
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
           retention-days: 7

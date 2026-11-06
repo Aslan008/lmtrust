@@ -13,9 +13,9 @@ from __future__ import annotations
 
 import ast
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Optional
 
 from lmtrust.analyze import (
     AnalysisResult,
@@ -24,12 +24,12 @@ from lmtrust.analyze import (
 )
 from lmtrust.coverage import CoverageMatrix
 from lmtrust.map import BlindSpot, map_assumptions
+from lmtrust.profile import LanguageProfile
 from lmtrust.sandbox import (
     PytestError,
     format_errors_for_prompt,
     run_pytest_sandbox,
 )
-
 
 # ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -127,7 +127,7 @@ def _build_generation_prompt(
     source_code: str,
     source_filename: str = "source.py",
     module_import: str = "",
-    profile: object | None = None,
+    profile: LanguageProfile | None = None,
 ) -> str:
     """Build the user prompt with source code and blind spot list.
 
@@ -198,13 +198,13 @@ def _build_generation_prompt(
     elif module_import:
         lines.extend([
             "",
-            f"## Required import",
+            "## Required import",
             "",
-            f"Use this exact import to access the source module:",
+            "Use this exact import to access the source module:",
             f"```{fence_lang}",
             f"{module_import}",
-            f"```",
-            f"Do NOT guess the import path — use the one above.",
+            "```",
+            "Do NOT guess the import path — use the one above.",
         ])
 
     return "\n".join(lines)
@@ -214,7 +214,7 @@ def _build_generation_prompt(
 
 
 def _parse_generated_code(
-    response: str, profile: object | None = None,
+    response: str, profile: LanguageProfile | None = None,
 ) -> str:
     """Extract code from the LLM response.
 
@@ -288,7 +288,7 @@ def _build_retry_prompt(
     error_msg: str,
     previous_code: str,
     original_prompt: str,
-    profile: object | None = None,
+    profile: LanguageProfile | None = None,
 ) -> str:
     """Build a retry prompt when the previous LLM response had syntax errors.
 
@@ -366,10 +366,7 @@ def _check_undefined_names(code: str) -> list[str]:
             for target in node.targets:
                 if isinstance(target, ast.Name):
                     defined.add(target.id)
-        elif isinstance(node, ast.AnnAssign):
-            if isinstance(node.target, ast.Name):
-                defined.add(node.target.id)
-        elif isinstance(node, ast.For):
+        elif isinstance(node, ast.AnnAssign) or isinstance(node, ast.For):
             if isinstance(node.target, ast.Name):
                 defined.add(node.target.id)
         elif isinstance(node, ast.With):
@@ -437,9 +434,9 @@ def _runtime_heal_loop(
     provider: LLMProvider,
     original_prompt: str,
     max_retries: int,
-    sandbox_runner: Optional[Callable] = None,
+    sandbox_runner: Callable | None = None,
     sandbox_dir: str = ".",
-    profile: object | None = None,
+    profile: LanguageProfile | None = None,
 ) -> str:
     """Runtime healing loop: run tests in sandbox, fix ERROR entries, repeat.
 
@@ -549,9 +546,9 @@ def generate_tests(
     module_import: str = "",
     runtime_heal: bool = False,
     runtime_max_retries: int = 3,
-    sandbox_runner: Optional[Callable] = None,
+    sandbox_runner: Callable | None = None,
     sandbox_dir: str = ".",
-    profile: object | None = None,
+    profile: LanguageProfile | None = None,
 ) -> GeneratedTests:
     """Generate test functions for uncovered blind spots.
 
@@ -695,14 +692,14 @@ def generate_tests(
 def generate_file(
     source_path: str | Path,
     analysis_result: AnalysisResult,
-    coverage_matrix: Optional[CoverageMatrix] = None,
-    provider: Optional[LLMProvider] = None,
+    coverage_matrix: CoverageMatrix | None = None,
+    provider: LLMProvider | None = None,
     output_dir: str | Path = "tests/",
     module_import: str = "",
     runtime_heal: bool = False,
     runtime_max_retries: int = 3,
-    sandbox_runner: Optional[Callable] = None,
-    profile: object | None = None,
+    sandbox_runner: Callable | None = None,
+    profile: LanguageProfile | None = None,
 ) -> GeneratedTests:
     """End-to-end: analyze → map → generate tests for a source file.
 
@@ -902,7 +899,7 @@ def generate_batch(
     max_workers: int = 4,
     merge_output: bool = False,
     merge_filename: str = "test_blind_spots_batch.py",
-    profile: object | None = None,
+    profile: LanguageProfile | None = None,
 ) -> BatchResult:
     """Generate blind-spot tests for multiple source files in parallel.
 

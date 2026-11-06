@@ -10,10 +10,10 @@ from __future__ import annotations
 import os
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
-
+from typing import Any
 
 # ─── Solver Discovery & Import ────────────────────────────────────────────────
 
@@ -223,8 +223,8 @@ class SMTVerificationEngine:
         self,
         var_name: str | list[str] | tuple[str, ...],
         bits: int | list[int] = 32,
-        orig_fn: Callable[..., Any] = None,
-        opt_fn: Callable[..., Any] = None,
+        orig_fn: Callable[..., Any] | None = None,
+        opt_fn: Callable[..., Any] | None = None,
     ) -> SMTResult:
         """Formally prove whether `orig_fn(*vars) == opt_fn(*vars)` for ALL 2^bits states."""
         if orig_fn is None or opt_fn is None:
@@ -247,13 +247,16 @@ class SMTVerificationEngine:
             bit_widths = [bits] * len(var_names)
         elif isinstance(bits, (list, tuple)):
             if len(bits) != len(var_names) or any(b <= 0 for b in bits):
-                raise ValueError(f"bits sequence length must match var_names and be positive")
+                raise ValueError("bits sequence length must match var_names and be positive")
             bit_widths = list(bits)
         else:
             raise ValueError("bits must be a positive integer or sequence of positive integers")
 
         def build(ctx, smt):
-            vars_list = [smt.BitVec(name, bw, ctx=ctx) for name, bw in zip(var_names, bit_widths)]
+            vars_list = [
+                smt.BitVec(name, bw, ctx=ctx)
+                for name, bw in zip(var_names, bit_widths, strict=True)
+            ]
             diff = orig_fn(*vars_list) != opt_fn(*vars_list)
             return [diff]
 
