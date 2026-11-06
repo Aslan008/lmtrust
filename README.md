@@ -302,6 +302,24 @@ def test_nan_crit(self):
 
 For critical mathematical and business logic — use [Kern Gate](https://pypi.org/project/kern-gate/) for formal verification of contracts and invariants. LMTrust supplements it.
 
+## Limitations
+
+Worth knowing before you rely on this:
+
+- **The semantic modes need a model.** `analyze`, `audit` (deep), `polish`,
+  `heal`, `generate` and `run` send your source to an LLM endpoint. Their output
+  is bounded by that model, not by the framework.
+- **The offline heuristics are a floor, not a substitute.** They catch defects
+  provable from the syntax tree. They cannot see a wrong business rule.
+- **`prove` proves only what the spec states.** Variable types, bit-widths and
+  bounds come from your spec; a `SAT` answer is a counterexample, `UNKNOWN`
+  proves nothing.
+- **Accuracy here is measured on a hand-written corpus**
+  (`benchmarks/README.md`), so precision/recall figures describe the rules, not
+  real-world defect detection. No independent benchmark has been run yet.
+- **Generated tests are model output.** They run in a temp directory, not an
+  OS-level sandbox — see [SECURITY.md](SECURITY.md).
+
 ## License
 
 MIT

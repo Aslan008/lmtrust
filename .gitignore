@@ -31,6 +31,7 @@ htmlcov/
 # Reports (generated)
 reports/generated/
 reports/blind_spots/
+benchmarks/report.json
 
 # IDE & OS
 .vscode/
