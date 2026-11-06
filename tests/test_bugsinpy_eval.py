@@ -140,3 +140,127 @@ def test_a_finding_on_the_touched_line_counts_as_localised(mod, tmp_path):
     findings = mod.heuristic_audit(source, "mod.py")
     lines = {f.line for f in findings}
     assert lines & touched["mod.py"], "the mutable-default finding must hit line 1"
+
+
+def test_parse_model_response_extracts_assumptions_and_invariants(mod):
+    raw = """
+    ```json
+    {
+      "assumptions": [
+        {
+          "type": "non_zero",
+          "function": "divide",
+          "line": 42,
+          "description": "b != 0",
+          "violation": "b == 0",
+          "suggested_layer": "L4",
+          "suggested_direction": "D1",
+          "severity": "HIGH"
+        }
+      ],
+      "invariants": [
+        {
+          "description": "result >= 0",
+          "function": "divide",
+          "line": 43,
+          "suggested_layer": "L3",
+          "suggested_direction": "D10"
+        }
+      ]
+    }
+    ```
+    """
+    assumptions, invariants = mod._parse_response(raw)
+    assert len(assumptions) == 1
+    assert assumptions[0].line == 42
+    assert assumptions[0].function == "divide"
+    assert assumptions[0].severity == "HIGH"
+    assert len(invariants) == 1
+    assert invariants[0].line == 43
+    assert invariants[0].function == "divide"
+
+
+def test_analyze_cache_save_and_load(mod, tmp_path):
+    cache_dir = tmp_path / "cache"
+    assumptions = [
+        mod.Assumption(
+            type="range",
+            function="calc",
+            line=10,
+            description="x > 0",
+            violation="x <= 0",
+            suggested_layer="L4",
+            suggested_direction="D1",
+            severity="HIGH",
+        )
+    ]
+    invariants = [
+        mod.Invariant(
+            description="ret >= 0",
+            function="calc",
+            line=12,
+            suggested_layer="L3",
+            suggested_direction="D10",
+        )
+    ]
+    mod.save_cached_analysis(cache_dir, "pkg/calc.py", "abc1234", assumptions, invariants)
+
+    cached = mod.load_cached_analysis(cache_dir, "pkg/calc.py", "abc1234")
+    assert cached is not None
+    loaded_assumptions, loaded_invariants = cached
+    assert len(loaded_assumptions) == 1
+    assert loaded_assumptions[0].line == 10
+    assert loaded_assumptions[0].description == "x > 0"
+    assert len(loaded_invariants) == 1
+    assert loaded_invariants[0].line == 12
+
+
+def test_analyze_source_with_cache_avoids_repeated_llm_calls(mod, tmp_path):
+    class MockProvider:
+        def __init__(self):
+            self.calls = 0
+
+        def complete(self, system_prompt: str, user_prompt: str) -> str:
+            self.calls += 1
+            return '{"assumptions": [{"line": 15, "function": "f", "severity": "MEDIUM"}], "invariants": []}'
+
+    cache_dir = tmp_path / "cache"
+    provider = MockProvider()
+
+    res1 = mod.analyze_source_with_cache("def f(): pass", "a.py", "c1", provider, cache_dir)
+    assert len(res1[0]) == 1
+    assert res1[0][0].line == 15
+    assert provider.calls == 1
+
+    # Second call for the same (path, commit) must hit cache
+    res2 = mod.analyze_source_with_cache("def f(): pass", "a.py", "c1", provider, cache_dir)
+    assert len(res2[0]) == 1
+    assert res2[0][0].line == 15
+    assert provider.calls == 1, "Cache hit must not call provider again"
+
+
+def test_analyze_source_retries_on_invalid_json(mod, tmp_path):
+    class FlakyProvider:
+        def __init__(self):
+            self.calls = 0
+
+        def complete(self, system_prompt: str, user_prompt: str) -> str:
+            self.calls += 1
+            if self.calls == 1:
+                return "Not valid JSON"
+            return '{"assumptions": [{"line": 5, "function": "g"}], "invariants": []}'
+
+    cache_dir = tmp_path / "cache"
+    provider = FlakyProvider()
+    res = mod.analyze_source_with_cache("def g(): pass", "b.py", "c2", provider, cache_dir)
+    assert provider.calls == 2
+    assert len(res[0]) == 1
+    assert res[0][0].line == 5
+
+    # If it fails twice, it raises AnalyzeError
+    class BrokenProvider:
+        def complete(self, system_prompt: str, user_prompt: str) -> str:
+            return "Broken JSON"
+
+    with pytest.raises(mod.AnalyzeError):
+        mod.analyze_source_with_cache("def g(): pass", "b.py", "c3", BrokenProvider(), cache_dir)

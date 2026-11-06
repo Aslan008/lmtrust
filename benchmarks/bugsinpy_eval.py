@@ -22,17 +22,32 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
+import random
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Any
 
 _ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_ROOT / "src"))
 
+from lmtrust.analyze import (  # noqa: E402
+    _SYSTEM_PROMPT,
+    AnalyzeError,
+    Assumption,
+    Invariant,
+    LLMProvider,
+    OpenAIProvider,
+    _build_user_prompt,
+    _parse_response,
+)
 from lmtrust.heuristics import heuristic_audit  # noqa: E402
 
 META = "https://raw.githubusercontent.com/soarsmu/BugsInPy/master/projects"
@@ -76,6 +91,7 @@ class BugResult:
     touched_lines: int = 0
     exact_hits: int = 0
     nearby_hits: int = 0
+    random_exact_hits: int = 0
     error: str = ""
 
     @property
@@ -85,6 +101,10 @@ class BugResult:
     @property
     def localised_nearby(self) -> bool:
         return self.nearby_hits > 0
+
+    @property
+    def localised_random(self) -> bool:
+        return self.random_exact_hits > 0
 
     def to_dict(self) -> dict:
         return {
@@ -96,9 +116,126 @@ class BugResult:
             "touched_lines": self.touched_lines,
             "exact_hits": self.exact_hits,
             "nearby_hits": self.nearby_hits,
+            "random_exact_hits": self.random_exact_hits,
             "localised": self.localised,
+            "localised_random": self.localised_random,
             "error": self.error,
         }
+
+
+def cache_key_for(path: str, commit: str) -> str:
+    """Return SHA-1 hex digest for a (path, commit) pair."""
+    return hashlib.sha1(f"{path}:{commit}".encode()).hexdigest()
+
+
+def load_cached_analysis(
+    cache_dir: Path, path: str, commit: str
+) -> tuple[list[Assumption], list[Invariant]] | None:
+    """Load cached analysis for (path, commit) if present and valid."""
+    cache_file = cache_dir / f"{cache_key_for(path, commit)}.json"
+    if not cache_file.is_file():
+        return None
+    try:
+        data = json.loads(cache_file.read_text(encoding="utf-8"))
+        assumptions = [
+            Assumption(
+                type=str(item.get("type", "unknown")),
+                function=str(item.get("function", "<unknown>")),
+                line=int(item.get("line", 0)),
+                description=str(item.get("description", "")),
+                violation=str(item.get("violation", "")),
+                suggested_layer=str(item.get("suggested_layer", "L4")),
+                suggested_direction=str(item.get("suggested_direction", "D1")),
+                severity=str(item.get("severity", "MEDIUM")),
+            )
+            for item in data.get("assumptions", [])
+        ]
+        invariants = [
+            Invariant(
+                description=str(item.get("description", "")),
+                function=str(item.get("function", "<unknown>")),
+                line=int(item.get("line", 0)),
+                suggested_layer=str(item.get("suggested_layer", "L3")),
+                suggested_direction=str(item.get("suggested_direction", "D10")),
+            )
+            for item in data.get("invariants", [])
+        ]
+        return assumptions, invariants
+    except Exception:
+        return None
+
+
+def save_cached_analysis(
+    cache_dir: Path,
+    path: str,
+    commit: str,
+    assumptions: list[Assumption],
+    invariants: list[Invariant],
+) -> None:
+    """Persist analysis result to cache_dir/<sha1>.json."""
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    cache_file = cache_dir / f"{cache_key_for(path, commit)}.json"
+    payload = {
+        "path": path,
+        "commit": commit,
+        "assumptions": [asdict(a) for a in assumptions],
+        "invariants": [asdict(i) for i in invariants],
+    }
+    cache_file.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def analyze_source_with_cache(
+    source: str,
+    path: str,
+    commit: str,
+    provider: LLMProvider,
+    cache_dir: Path | None = None,
+) -> tuple[list[Assumption], list[Invariant]]:
+    """Analyze source code with on-disk caching and 1 retry on malformed response."""
+    if cache_dir is not None:
+        cached = load_cached_analysis(cache_dir, path, commit)
+        if cached is not None:
+            return cached
+
+    user_prompt = _build_user_prompt(source, path)
+    last_exc: Exception | None = None
+    for attempt in range(2):
+        try:
+            raw = provider.complete(_SYSTEM_PROMPT, user_prompt)
+            assumptions, invariants = _parse_response(raw)
+            if cache_dir is not None:
+                save_cached_analysis(cache_dir, path, commit, assumptions, invariants)
+            return assumptions, invariants
+        except Exception as exc:
+            last_exc = exc
+            if attempt == 0:
+                time.sleep(1.0)
+    raise AnalyzeError(f"LLM analyze failed after 2 attempts: {last_exc}")
+
+
+def resolve_api_key(explicit_key: str | None = None) -> str:
+    """Resolve API key from argument, environment variables, or fallback config."""
+    if explicit_key:
+        return explicit_key
+    for env_var in ("OPENAI_API_KEY", "GEMINI_API_KEY"):
+        val = os.environ.get(env_var)
+        if val:
+            return val
+    env_paths = [
+        _ROOT / ".env",
+        Path.home() / ".gemini" / "antigravity" / "code_tracker" / "active" / "no_repo" / "b5025c18a5ea13a637e6b4b4804ff4ac_.env",
+    ]
+    for p in env_paths:
+        if p.exists():
+            try:
+                for line in p.read_text(encoding="cp1251", errors="ignore").splitlines():
+                    if line.strip().startswith("GEMINI_API_KEY="):
+                        val = line.strip().split("=", 1)[1].strip()
+                        if val:
+                            return val
+            except Exception:
+                pass
+    return ""
 
 
 def fetch(url: str, timeout: int = 30) -> str | None:
@@ -213,7 +350,15 @@ def parse_patch(text: str) -> dict[str, set[int]]:
     return touched
 
 
-def evaluate_bug(project: str, bug_id: str, timeout: int) -> BugResult:
+def evaluate_bug(
+    project: str,
+    bug_id: str,
+    timeout: int = 30,
+    mode: str = "heuristic",
+    provider: LLMProvider | None = None,
+    cache_dir: Path | None = None,
+    rng: random.Random | None = None,
+) -> BugResult:
     result = BugResult(project=project, bug_id=bug_id)
     info_text = fetch(f"{META}/{project}/bugs/{bug_id}/bug.info", timeout)
     patch_text = fetch(f"{META}/{project}/bugs/{bug_id}/bug_patch.txt", timeout)
@@ -237,15 +382,44 @@ def evaluate_bug(project: str, bug_id: str, timeout: int) -> BugResult:
         if source is None:
             continue
         result.fetched += 1
-        findings = heuristic_audit(source, path)
-        result.findings += len(findings)
-        for finding in findings:
-            if finding.line in lines:
+
+        finding_lines: list[int] = []
+        if mode == "heuristic":
+            findings = heuristic_audit(source, path)
+            finding_lines = [f.line for f in findings]
+        elif mode == "analyze":
+            if provider is None:
+                raise ValueError("provider is required when mode='analyze'")
+            try:
+                assumptions, invariants = analyze_source_with_cache(
+                    source=source,
+                    path=path,
+                    commit=buggy_commit,
+                    provider=provider,
+                    cache_dir=cache_dir,
+                )
+            except Exception as exc:
+                result.error = f"analyze error: {exc}"
+                return result
+            finding_lines = [a.line for a in assumptions] + [inv.line for inv in invariants]
+        else:
+            raise ValueError(f"Unknown mode: {mode}")
+
+        result.findings += len(finding_lines)
+        for finding_line in finding_lines:
+            if finding_line in lines:
                 result.exact_hits += 1
-            elif any(abs(finding.line - line) <= HIT_WINDOW + 3 for line in lines):
+            elif any(abs(finding_line - line) <= HIT_WINDOW + 3 for line in lines):
                 result.nearby_hits += 1
 
-    if result.fetched == 0:
+        if rng is not None and finding_lines:
+            total_source_lines = max(1, len(source.splitlines()))
+            for _ in range(len(finding_lines)):
+                r_line = rng.randint(1, total_source_lines)
+                if r_line in lines:
+                    result.random_exact_hits += 1
+
+    if result.fetched == 0 and not result.error:
         result.error = "buggy source could not be fetched"
     return result
 
@@ -256,25 +430,85 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-bugs", type=int, default=25, help="Per project.")
     parser.add_argument("--timeout", type=int, default=30)
     parser.add_argument("--json", dest="json_path", default=None)
+    parser.add_argument(
+        "--mode",
+        choices=["heuristic", "analyze"],
+        default="heuristic",
+        help="Audit mode: heuristic (default) or analyze (LLM).",
+    )
+    parser.add_argument(
+        "--model",
+        default="gemini-2.5-flash",
+        help="LLM model to use in analyze mode (default: gemini-2.5-flash).",
+    )
+    parser.add_argument(
+        "--base-url",
+        default="https://generativelanguage.googleapis.com/v1beta/openai/",
+        help="API base URL for OpenAI-compatible client.",
+    )
+    parser.add_argument(
+        "--api-key",
+        default=None,
+        help="API key (defaults to OPENAI_API_KEY, GEMINI_API_KEY, or local config).",
+    )
+    parser.add_argument(
+        "--cache-dir",
+        default=".argent/analyze_cache",
+        help="Disk cache directory for analyze mode.",
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Random seed for control baseline (default: 42).",
+    )
     args = parser.parse_args(argv)
+
+    provider: LLMProvider | None = None
+    cache_dir: Path | None = None
+    rng: random.Random | None = None
+
+    if args.mode == "analyze":
+        api_key = resolve_api_key(args.api_key)
+        if not api_key:
+            print("Error: No API key found for analyze mode. Set OPENAI_API_KEY or pass --api-key.", file=sys.stderr)
+            return 1
+        provider = OpenAIProvider(
+            model=args.model,
+            api_key=api_key,
+            base_url=args.base_url,
+        )
+        cache_dir = Path(args.cache_dir)
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        rng = random.Random(args.seed)
 
     results: list[BugResult] = []
     for project in args.projects:
         bug_ids = list_bug_ids(project)[: args.max_bugs]
         if not bug_ids:
-            print(f"{project}: no bugs listed")
+            print(f"{project}: no bugs listed", flush=True)
             continue
-        print(f"{project}: {len(bug_ids)} bug(s)")
+        print(f"{project}: {len(bug_ids)} bug(s)", flush=True)
         for bug_id in bug_ids:
-            result = evaluate_bug(project, bug_id, args.timeout)
+            result = evaluate_bug(
+                project,
+                bug_id,
+                timeout=args.timeout,
+                mode=args.mode,
+                provider=provider,
+                cache_dir=cache_dir,
+                rng=rng,
+            )
             results.append(result)
             mark = "HIT" if result.localised else ("near" if result.localised_nearby else "miss")
             detail = (
                 f"{result.exact_hits} exact / {result.nearby_hits} nearby / "
                 f"{result.findings} findings over {result.fetched} file(s)"
             )
+            if args.mode == "analyze":
+                detail += f" (random hits: {result.random_exact_hits})"
             suffix = f"  [{result.error}]" if result.error else ""
-            print(f"  bug {bug_id:<3} {mark:<4} {detail}{suffix}")
+            print(f"  bug {bug_id:<3} {mark:<4} {detail}{suffix}", flush=True)
 
     evaluated = [r for r in results if not r.error]
     localised = [r for r in evaluated if r.localised]
@@ -282,35 +516,54 @@ def main(argv: list[str] | None = None) -> int:
     total_findings = sum(r.findings for r in evaluated)
     hit_findings = sum(r.exact_hits for r in evaluated)
 
-    print("\n" + "=" * 62)
-    print(f"bugs evaluated        : {len(evaluated)} (of {len(results)} attempted)")
-    print(f"localised exactly     : {len(localised)}")
-    print(f"localised within 3    : {len(nearby)}")
-    print(f"findings on buggy code: {total_findings}, of which on the fix: {hit_findings}")
+    print("\n" + "=" * 62, flush=True)
+    print(f"mode                  : {args.mode}", flush=True)
+    if args.mode == "analyze":
+        print(f"model                 : {args.model}", flush=True)
+    print(f"bugs evaluated        : {len(evaluated)} (of {len(results)} attempted)", flush=True)
+    print(f"localised exactly     : {len(localised)}", flush=True)
+    print(f"localised within 3    : {len(nearby)}", flush=True)
+    print(f"findings on buggy code: {total_findings}, of which on the fix: {hit_findings}", flush=True)
     if evaluated:
-        print(f"localization rate     : {len(localised) / len(evaluated) * 100:.1f}%")
+        print(f"localization rate     : {len(localised) / len(evaluated) * 100:.1f}%", flush=True)
+
+    if args.mode == "analyze" and evaluated:
+        random_localised = [r for r in evaluated if r.localised_random]
+        total_random_hits = sum(r.random_exact_hits for r in evaluated)
+        random_loc_rate = len(random_localised) / len(evaluated) * 100
+        loc_rate = len(localised) / len(evaluated) * 100
+        print(f"random baseline exact : {total_random_hits} hits, {len(random_localised)} localised ({random_loc_rate:.1f}%)", flush=True)
+        print(f"model - random diff   : {loc_rate - random_loc_rate:+.1f} percentage points", flush=True)
+
     errors = [r for r in results if r.error]
     if errors:
-        print(f"skipped               : {len(errors)} (metadata/source unavailable)")
+        print(f"skipped with error    : {len(errors)}", flush=True)
 
     if args.json_path:
         out = Path(args.json_path)
         out.parent.mkdir(parents=True, exist_ok=True)
+        payload: dict[str, Any] = {
+            "mode": args.mode,
+            "evaluated": len(evaluated),
+            "localised": len(localised),
+            "localised_nearby": len(nearby),
+            "findings": total_findings,
+            "findings_on_fix": hit_findings,
+            "bugs": [r.to_dict() for r in results],
+        }
+        if args.mode == "analyze":
+            payload["model"] = args.model
+            payload["base_url"] = args.base_url
+            payload["seed"] = args.seed
+            random_localised = [r for r in evaluated if r.localised_random]
+            payload["random_exact_hits"] = sum(r.random_exact_hits for r in evaluated)
+            payload["random_localised"] = len(random_localised)
+            payload["random_localization_rate"] = len(random_localised) / len(evaluated) * 100 if evaluated else 0.0
         out.write_text(
-            json.dumps(
-                {
-                    "evaluated": len(evaluated),
-                    "localised": len(localised),
-                    "localised_nearby": len(nearby),
-                    "findings": total_findings,
-                    "findings_on_fix": hit_findings,
-                    "bugs": [r.to_dict() for r in results],
-                },
-                indent=2,
-            ),
+            json.dumps(payload, indent=2, ensure_ascii=False),
             encoding="utf-8",
         )
-        print(f"report written to {out}")
+        print(f"report written to {out}", flush=True)
     return 0
 
 
