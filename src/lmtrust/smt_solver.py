@@ -50,9 +50,30 @@ def _get_smt_paths() -> list[Path]:
     return result
 
 
+def _load_z3_backend():
+    """Return the bundled Z3 backend if `z3-solver` is installed, else None."""
+    try:
+        from lmtrust.backends import z3_backend
+    except ImportError:  # pragma: no cover - only if the package is damaged
+        return None
+    return z3_backend if getattr(z3_backend, "AVAILABLE", False) else None
+
+
 def get_smt_module():
-    """Try to import the CDCL SMT module, dynamically adding candidate paths if needed."""
-    # 1. Check candidate paths first to prioritize local CDCL solver over any unrelated pip 'smt'
+    """Return a solver module exposing the `smt` API.
+
+    Preference order:
+      1. Z3 (`pip install lmtrust[prove]`) — a maintained solver with defined
+         semantics, verified by `self_test()` before any proof is reported.
+      2. A custom CDCL engine pointed at by ``LMTRUST_SMT_PATH``.
+      3. A plain ``import smt`` (installed or on ``PYTHONPATH``).
+    """
+    # 1. Built-in Z3 backend.
+    z3_backend = _load_z3_backend()
+    if z3_backend is not None:
+        return z3_backend
+
+    # 2. Directories the user pointed at explicitly.
     for candidate in _get_smt_paths():
         str_path = str(candidate)
         if str_path not in sys.path:
@@ -67,11 +88,11 @@ def get_smt_module():
         except ImportError:
             continue
 
-    # 2. Check if already loaded valid smt
+    # 3. Check if already loaded valid smt
     if "smt" in sys.modules and _is_valid_cdcl_smt(sys.modules["smt"]):
         return sys.modules["smt"]
 
-    # 3. Standard global import fallback
+    # 4. Standard global import fallback
     try:
         import smt
         if _is_valid_cdcl_smt(smt):
@@ -261,3 +282,71 @@ class SMTVerificationEngine:
             return [diff]
 
         return self.check_satisfiability(build)
+
+
+# ─── Backend self-test ─────────────────────────────────────────────────────────
+
+
+def self_test(engine: SMTVerificationEngine) -> list[str]:
+    """Check a backend against known-answer queries.
+
+    Returns a list of human-readable failures; an empty list means the backend
+    may be trusted to report proofs.
+
+    The first two canaries exist for one specific trap: if a backend compares
+    bit-vector terms as *signed*, then ``0 <= v <= 2**bits - 1`` is an empty
+    range. Every query built on such bounds is vacuously UNSAT, and the engine
+    would report "mathematically proven" for statements it never proved. A
+    verifier that fabricates proofs is worse than no verifier, so `prove` runs
+    this before printing any result.
+    """
+    failures: list[str] = []
+
+    def _unsigned_range(ctx, smt):
+        v = smt.BitVec("canary_range", 8, ctx=ctx)
+        return [(v >= 0) & (v <= 255)]
+
+    sat = engine.check_satisfiability(_unsigned_range)
+    if not sat.is_sat:
+        failures.append(
+            f"the unsigned range [0, 255] over 8 bits must be SAT, "
+            f"backend answered {sat.status} (signed comparison semantics?)"
+        )
+
+    def _above_200(ctx, smt):
+        v = smt.BitVec("canary_above", 8, ctx=ctx)
+        return [v > 200]
+
+    above = engine.check_satisfiability(_above_200)
+    if not above.is_sat:
+        failures.append(
+            f"v > 200 over 8 bits must be SAT, backend answered {above.status}"
+        )
+    else:
+        value = above.model.get("canary_above")
+        if isinstance(value, int) and not value > 200:
+            failures.append(
+                f"v > 200 produced the model value {value}, which does not satisfy it"
+            )
+
+    def _negated_shift(ctx, smt):
+        x = smt.BitVec("canary_shift", 32, ctx=ctx)
+        return [(x * 8) != (x << 3)]
+
+    shift = engine.check_satisfiability(_negated_shift)
+    if not shift.is_unsat:
+        failures.append(
+            f"x * 8 != x << 3 must be UNSAT, backend answered {shift.status}"
+        )
+
+    def _negative(ctx, smt):
+        v = smt.BitVec("canary_negative", 8, ctx=ctx)
+        return [v < 0]
+
+    negative = engine.check_satisfiability(_negative)
+    if not negative.is_unsat:
+        failures.append(
+            f"v < 0 over unsigned 8 bits must be UNSAT, backend answered {negative.status}"
+        )
+
+    return failures

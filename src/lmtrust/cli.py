@@ -47,6 +47,7 @@ from lmtrust.smt_solver import (
     SMTResult,
     SMTVerificationEngine,
     is_smt_available,
+    self_test,
 )
 from lmtrust.verify import format_result, run_mutmut
 
@@ -1277,7 +1278,22 @@ def prove_cmd(target, threads, bits, trust_specs):
         sys.exit(1)
 
     engine = SMTVerificationEngine(threads=threads)
-    click.secho(f"✓ CDCL SMT Solver active ({threads} threads, {bits}-bit BV default)", fg="green", bold=True)
+
+    # Never report a proof from a backend whose semantics have not been checked:
+    # a signed-comparison backend turns 0..2**bits-1 into an empty range and
+    # makes every query vacuously UNSAT.
+    failures = self_test(engine)
+    if failures:
+        click.secho(
+            "Error: solver backend failed self-test — refusing to report any proof.",
+            fg="red", err=True,
+        )
+        for failure in failures:
+            click.secho(f"  x {failure}", fg="red", err=True)
+        sys.exit(2)
+
+    click.secho(f"✓ SMT solver active ({threads} threads, {bits}-bit BV default)", fg="green", bold=True)
+    click.secho("✓ Backend self-test passed (bit-vectors are unsigned)", fg="green")
     click.echo(f"  Target: {target}")
 
     p = Path(target)

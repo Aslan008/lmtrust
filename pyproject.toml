@@ -56,7 +56,13 @@ hypothesis = [
     "hypothesis>=6.0",
 ]
 analyze = [
-    "openai>=1.0",
+"openai>=1.0",
+]
+# Formal verification backend for `lmtrust prove`. Z3 is the default: a
+# maintained solver with defined semantics. `lmtrust prove` self-tests the
+# backend before reporting any proof.
+prove = [
+"z3-solver>=4.12",
 ]
 
 [project.scripts]

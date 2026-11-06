@@ -29,8 +29,28 @@ up front instead of failing halfway:
 | `audit` | an OpenAI-compatible endpoint (`--api-key`/`--base-url` or `OPENAI_API_KEY`) | falls back to **offline static heuristics** (AST checks; no PoC) |
 | `audit --offline` | — | always available |
 | `polish`, `heal`, `analyze`, `generate`, `run` | an OpenAI-compatible endpoint | exits with a clear `OPENAI_API_KEY not set` error — these are semantic operations with no offline substitute |
-| `prove` | the optional CDCL SMT solver. Set `LMTRUST_SMT_PATH` to the directory containing its `smt` module (or install it so `import smt` works) | reports `CDCL SMT solver not found` and exits — it never claims a proof it did not perform |
+| `prove` | `pip install lmtrust[prove]` (Z3, the default backend). A custom CDCL engine can still be used by pointing `LMTRUST_SMT_PATH` at it | reports the solver is missing and exits — it never claims a proof it did not perform |
 | `verify` | `mutmut` (Python), `dotnet-stryker`, `cargo-mutants`, or `mull` on `PATH` | exits with the missing-tool error |
+
+### What `prove` guarantees, and what it does not
+
+Three things keep a `PROVEN (UNSAT)` line worth trusting:
+
+1. **Defined semantics.** Bit-vectors are **unsigned**. Z3's own comparison
+   operators are signed, which would make `0 <= v <= 255` an empty range and
+   turn every query into a vacuous "proof" — so the backend routes every
+   comparison through the explicit unsigned primitives instead.
+2. **A self-test before any result.** Each run executes known-answer queries
+   (an unsigned full range must be satisfiable, `v > 200` must have a model,
+   `x * 8 == x << 3` must hold, `v < 0` must be unsatisfiable). If the backend
+   disagrees, `prove` refuses to report anything and exits 2.
+3. **Explicit trust.** `prove` imports the spec files it discovers, so it will
+   not do that without `--trust-specs`.
+
+It is not a general theorem prover: the variable types, bit-widths and bounds
+come from your spec, so the proof is only as complete as that description. A
+`SAT` answer is a concrete counterexample worth reading; `UNKNOWN` means the
+backend gave up and proves nothing.
 
 ## Quick Example
 
@@ -45,9 +65,10 @@ lmtrust polish src/mymodule.py --focus contracts --diff
 # 3. Closed-loop self-healing (Bug -> PoC -> Patch -> Verify):
 lmtrust heal src/mymodule.py --apply
 
-# 4. Formally prove invariants & equivalence via CDCL SMT Solver (Mode E):
-#    Needs the optional solver: point LMTRUST_SMT_PATH at its directory.
-LMTRUST_SMT_PATH=/path/to/solver lmtrust prove examples/ --threads 8 --bits 32
+# 4. Formally prove invariants & equivalence (Mode E, Z3 backend):
+#    pip install lmtrust[prove] --trust-specs is needed because prove imports
+#    the spec files it finds (that is arbitrary code execution).
+lmtrust prove examples/ --bits 32 --trust-specs
 
 # 5. Run full test generation pipeline on a source file:
 lmtrust run src/mymodule.py --base-url http://localhost:11434/v1 --model qwen2.5-coder:7b
@@ -316,7 +337,7 @@ pip install lmtrust[dev,analyze,hypothesis]
 | `audit` | OpenAI-совместимый endpoint (`--api-key`/`--base-url` или `OPENAI_API_KEY`) | уходит в **оффлайн-эвристики** (проверки по AST; без PoC) |
 | `audit --offline` | — | доступна всегда |
 | `polish`, `heal`, `analyze`, `generate`, `run` | OpenAI-совместимый endpoint | завершается понятной ошибкой `OPENAI_API_KEY not set` — это семантические операции, оффлайн-замены нет |
-| `prove` | опциональный CDCL SMT-солвер. `LMTRUST_SMT_PATH` указывает на каталог с модулем `smt` (либо солвер должен импортироваться как `smt`) | сообщает `CDCL SMT solver not found` и выходит — никогда не выдаёт доказательство, которого не выполнял |
+| `prove` | `pip install lmtrust[prove]` (Z3 — бэкенд по умолчанию). Свой CDCL-солвер подключается через `LMTRUST_SMT_PATH` | сообщает об отсутствии солвера и выходит — никогда не выдаёт доказательство, которого не выполнял |
 | `verify` | `mutmut` (Python), `dotnet-stryker`, `cargo-mutants` или `mull` в `PATH` | выходит с ошибкой об отсутствующем инструменте |
 
 ## Быстрый пример
