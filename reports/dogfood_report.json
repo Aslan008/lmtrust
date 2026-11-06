@@ -1,0 +1,3206 @@
+{
+  "module": "lmtrust framework (dogfood)",
+  "coverage": {
+    "covered_count": 44,
+    "total_cells": 110,
+    "coverage_pct": 40.0,
+    "marker_count": 366,
+    "inferred_count": 0,
+    "items": [
+      {
+        "name": "TestSmoke::test_analyze_source_callable",
+        "layer": "L0",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 34
+      },
+      {
+        "name": "TestSmoke::test_parse_response_callable",
+        "layer": "L0",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 40
+      },
+      {
+        "name": "TestSmoke::test_strip_fences_callable",
+        "layer": "L0",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 46
+      },
+      {
+        "name": "TestContract::test_assumption_has_all_required_fields",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 58
+      },
+      {
+        "name": "TestContract::test_invariant_has_all_required_fields",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 70
+      },
+      {
+        "name": "TestContract::test_analysis_result_summary_format",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 79
+      },
+      {
+        "name": "TestContract::test_to_dict_returns_dict",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 86
+      },
+      {
+        "name": "TestContract::test_to_markdown_returns_str",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 90
+      },
+      {
+        "name": "TestBoundary::test_empty_source",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestBoundary",
+        "lineno": 102
+      },
+      {
+        "name": "TestBoundary::test_single_line_source",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestBoundary",
+        "lineno": 108
+      },
+      {
+        "name": "TestBoundary::test_large_source",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestBoundary",
+        "lineno": 113
+      },
+      {
+        "name": "TestBoundary::test_unicode_in_source",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestBoundary",
+        "lineno": 120
+      },
+      {
+        "name": "TestBoundary::test_empty_json_response",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestBoundary",
+        "lineno": 127
+      },
+      {
+        "name": "TestBoundary::test_response_with_only_whitespace",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestBoundary",
+        "lineno": 133
+      },
+      {
+        "name": "TestAdversarial::test_malformed_json_raises_analyze_error",
+        "layer": "L4",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 147
+      },
+      {
+        "name": "TestAdversarial::test_json_array_not_object_raises",
+        "layer": "L4",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 152
+      },
+      {
+        "name": "TestAdversarial::test_missing_both_keys",
+        "layer": "L4",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 157
+      },
+      {
+        "name": "TestAdversarial::test_extra_fields_ignored",
+        "layer": "L4",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 164
+      },
+      {
+        "name": "TestAdversarial::test_assumption_with_wrong_types",
+        "layer": "L4",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 176
+      },
+      {
+        "name": "TestAdversarial::test_fenced_json_with_surrounding_text",
+        "layer": "L4",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 191
+      },
+      {
+        "name": "TestAdversarial::test_deeply_nested_invalid_entry",
+        "layer": "L4",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 202
+      },
+      {
+        "name": "TestAdversarial::test_null_entries_skipped",
+        "layer": "L4",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 221
+      },
+      {
+        "name": "TestNegativeSpace::test_no_false_data_on_garbage",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 240
+      },
+      {
+        "name": "TestNegativeSpace::test_no_crash_on_very_long_response",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 246
+      },
+      {
+        "name": "TestNegativeSpace::test_empty_result_markdown_says_no_assumptions",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 253
+      },
+      {
+        "name": "TestNegativeSpace::test_summary_does_not_contain_none",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 259
+      },
+      {
+        "name": "TestNegativeSpace::test_to_dict_does_not_contain_none_values",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 264
+      },
+      {
+        "name": "TestSmoke::test_analyze_coverage_callable",
+        "layer": "L0",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 38
+      },
+      {
+        "name": "TestSmoke::test_analyze_coverage_string_callable",
+        "layer": "L0",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 44
+      },
+      {
+        "name": "TestSmoke::test_extract_marker_callable",
+        "layer": "L0",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 50
+      },
+      {
+        "name": "TestContract::test_covered_cells_returns_set",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 66
+      },
+      {
+        "name": "TestContract::test_total_cells_is_110",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 76
+      },
+      {
+        "name": "TestContract::test_marker_count_excludes_inferred",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 82
+      },
+      {
+        "name": "TestEdgeCases::test_empty_matrix",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 104
+      },
+      {
+        "name": "TestEdgeCases::test_single_item",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 112
+      },
+      {
+        "name": "TestEdgeCases::test_all_cells_covered",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 121
+      },
+      {
+        "name": "TestEdgeCases::test_duplicate_items_same_cell",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 136
+      },
+      {
+        "name": "TestEdgeCases::test_empty_source_string",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 149
+      },
+      {
+        "name": "TestEdgeCases::test_only_imports_no_tests",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 155
+      },
+      {
+        "name": "TestAdversarial::test_marker_with_variable_layer",
+        "layer": "L4",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 172
+      },
+      {
+        "name": "TestAdversarial::test_marker_with_non_string_layer",
+        "layer": "L4",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 189
+      },
+      {
+        "name": "TestAdversarial::test_multiple_lmtrust_markers",
+        "layer": "L4",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 205
+      },
+      {
+        "name": "TestAdversarial::test_infer_direction_multiple_keywords",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 224
+      },
+      {
+        "name": "TestAdversarial::test_infer_direction_empty_string",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 234
+      },
+      {
+        "name": "TestAdversarial::test_infer_layer_partial_match",
+        "layer": "L4",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 244
+      },
+      {
+        "name": "TestAdversarial::test_infer_layer_lowercase",
+        "layer": "L4",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 252
+      },
+      {
+        "name": "TestAdversarial::test_parse_invalid_python",
+        "layer": "L4",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 261
+      },
+      {
+        "name": "TestAdversarial::test_parse_standalone_test_function_no_marker",
+        "layer": "L4",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 269
+      },
+      {
+        "name": "TestAdversarial::test_parse_standalone_test_function_with_marker",
+        "layer": "L4",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 280
+      },
+      {
+        "name": "TestAdversarial::test_parse_setup_teardown_not_collected",
+        "layer": "L4",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 298
+      },
+      {
+        "name": "TestAdversarial::test_parse_nested_class",
+        "layer": "L4",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 316
+      },
+      {
+        "name": "TestAdversarial::test_invalid_layer_value_rejected_by_marker",
+        "layer": "L4",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 333
+      },
+      {
+        "name": "TestAdversarial::test_invalid_direction_value_rejected_by_marker",
+        "layer": "L4",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 347
+      },
+      {
+        "name": "TestNegativeSpace::test_no_duplicate_cells_in_covered",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 370
+      },
+      {
+        "name": "TestNegativeSpace::test_no_non_test_methods_collected",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 385
+      },
+      {
+        "name": "TestNegativeSpace::test_to_markdown_no_crash_on_empty",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 404
+      },
+      {
+        "name": "TestNegativeSpace::test_to_dict_no_crash_on_empty",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 412
+      },
+      {
+        "name": "TestNegativeSpace::test_coverage_pct_never_exceeds_100",
+        "layer": "L9",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 422
+      },
+      {
+        "name": "TestNegativeSpace::test_uncovered_never_contains_covered",
+        "layer": "L9",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 432
+      },
+      {
+        "name": "TestNegativeSpace::test_class_level_marker_inherited_by_methods",
+        "layer": "L9",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 442
+      },
+      {
+        "name": "TestNegativeSpace::test_method_level_marker_overrides_class_level",
+        "layer": "L9",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 463
+      },
+      {
+        "name": "TestNegativeSpace::test_no_class_marker_no_method_marker_uses_inference",
+        "layer": "L9",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 490
+      },
+      {
+        "name": "TestCrossSystem::test_analyze_to_map_assumptions_flow",
+        "layer": "L6",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestCrossSystem",
+        "lineno": 153
+      },
+      {
+        "name": "TestCrossSystem::test_map_to_generate_blind_spots_flow",
+        "layer": "L6",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestCrossSystem",
+        "lineno": 170
+      },
+      {
+        "name": "TestCrossSystem::test_coverage_to_map_covered_cells",
+        "layer": "L6",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestCrossSystem",
+        "lineno": 184
+      },
+      {
+        "name": "TestCrossSystem::test_analyze_coverage_to_map_full_pipeline",
+        "layer": "L6",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestCrossSystem",
+        "lineno": 195
+      },
+      {
+        "name": "TestCrossSystem::test_all_modules_importable",
+        "layer": "L6",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestCrossSystem",
+        "lineno": 213
+      },
+      {
+        "name": "TestCrossSystemAPI::test_map_assumptions_accepts_analysis_result",
+        "layer": "L6",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestCrossSystemAPI",
+        "lineno": 244
+      },
+      {
+        "name": "TestCrossSystemAPI::test_map_assumptions_rejects_dict",
+        "layer": "L6",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestCrossSystemAPI",
+        "lineno": 251
+      },
+      {
+        "name": "TestCrossSystemAPI::test_map_assumptions_rejects_list",
+        "layer": "L6",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestCrossSystemAPI",
+        "lineno": 257
+      },
+      {
+        "name": "TestCrossSystemAPI::test_generate_tests_accepts_list_of_blind_spots",
+        "layer": "L6",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestCrossSystemAPI",
+        "lineno": 263
+      },
+      {
+        "name": "TestCrossSystemAPI::test_generate_tests_rejects_blind_spot_report",
+        "layer": "L6",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestCrossSystemAPI",
+        "lineno": 270
+      },
+      {
+        "name": "TestCrossSystemAPI::test_generate_tests_rejects_list_of_assumptions",
+        "layer": "L6",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestCrossSystemAPI",
+        "lineno": 277
+      },
+      {
+        "name": "TestCrossSystemAPI::test_generate_file_accepts_analysis_result_and_coverage",
+        "layer": "L6",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestCrossSystemAPI",
+        "lineno": 284
+      },
+      {
+        "name": "TestCrossSystemAPI::test_coverage_matrix_accepts_list_of_test_items",
+        "layer": "L6",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestCrossSystemAPI",
+        "lineno": 302
+      },
+      {
+        "name": "TestCrossSystemAPI::test_coverage_matrix_rejects_non_test_items",
+        "layer": "L6",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestCrossSystemAPI",
+        "lineno": 312
+      },
+      {
+        "name": "TestCompositional::test_empty_analysis_and_empty_coverage",
+        "layer": "L7",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestCompositional",
+        "lineno": 328
+      },
+      {
+        "name": "TestCompositional::test_invalid_layer_with_valid_coverage",
+        "layer": "L7",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestCompositional",
+        "lineno": 338
+      },
+      {
+        "name": "TestCompositional::test_no_markers_and_no_inferrable_class_name",
+        "layer": "L7",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestCompositional",
+        "lineno": 353
+      },
+      {
+        "name": "TestCompositional::test_syntax_error_and_no_coverage",
+        "layer": "L7",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestCompositional",
+        "lineno": 365
+      },
+      {
+        "name": "TestCompositional::test_empty_blind_spots_and_empty_source",
+        "layer": "L7",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestCompositional",
+        "lineno": 371
+      },
+      {
+        "name": "TestTemporal::test_coverage_matrix_covered_cells_order_independent",
+        "layer": "L8",
+        "direction": "D6",
+        "source": "marker",
+        "class_name": "TestTemporal",
+        "lineno": 396
+      },
+      {
+        "name": "TestTemporal::test_coverage_matrix_coverage_pct_order_independent",
+        "layer": "L8",
+        "direction": "D6",
+        "source": "marker",
+        "class_name": "TestTemporal",
+        "lineno": 409
+      },
+      {
+        "name": "TestTemporal::test_coverage_matrix_to_markdown_order_independent",
+        "layer": "L8",
+        "direction": "D6",
+        "source": "marker",
+        "class_name": "TestTemporal",
+        "lineno": 421
+      },
+      {
+        "name": "TestTemporal::test_map_assumptions_uncovered_covered_order_independent",
+        "layer": "L8",
+        "direction": "D6",
+        "source": "marker",
+        "class_name": "TestTemporal",
+        "lineno": 433
+      },
+      {
+        "name": "TestTemporal::test_map_assumptions_by_severity_order_independent",
+        "layer": "L8",
+        "direction": "D6",
+        "source": "marker",
+        "class_name": "TestTemporal",
+        "lineno": 453
+      },
+      {
+        "name": "TestTemporal::test_generate_tests_test_count_order_independent",
+        "layer": "L8",
+        "direction": "D6",
+        "source": "marker",
+        "class_name": "TestTemporal",
+        "lineno": 475
+      },
+      {
+        "name": "TestTemporal::test_blind_spot_report_uncovered_count_order_independent",
+        "layer": "L8",
+        "direction": "D6",
+        "source": "marker",
+        "class_name": "TestTemporal",
+        "lineno": 488
+      },
+      {
+        "name": "TestSmokeState::test_coverage_matrix_empty_items_zero_pct",
+        "layer": "L0",
+        "direction": "D2",
+        "source": "marker",
+        "class_name": "TestSmokeState",
+        "lineno": 155
+      },
+      {
+        "name": "TestSmokeState::test_coverage_matrix_one_item_correct_pct",
+        "layer": "L0",
+        "direction": "D2",
+        "source": "marker",
+        "class_name": "TestSmokeState",
+        "lineno": 161
+      },
+      {
+        "name": "TestSmokeState::test_coverage_matrix_all_cells_covered_100",
+        "layer": "L0",
+        "direction": "D2",
+        "source": "marker",
+        "class_name": "TestSmokeState",
+        "lineno": 169
+      },
+      {
+        "name": "TestSmokeState::test_blind_spot_report_no_blind_spots",
+        "layer": "L0",
+        "direction": "D2",
+        "source": "marker",
+        "class_name": "TestSmokeState",
+        "lineno": 175
+      },
+      {
+        "name": "TestSmokeState::test_blind_spot_report_all_uncovered",
+        "layer": "L0",
+        "direction": "D2",
+        "source": "marker",
+        "class_name": "TestSmokeState",
+        "lineno": 181
+      },
+      {
+        "name": "TestSmokeDataIntegrity::test_coverage_matrix_to_dict_keys",
+        "layer": "L0",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestSmokeDataIntegrity",
+        "lineno": 196
+      },
+      {
+        "name": "TestSmokeDataIntegrity::test_blind_spot_report_to_dict_keys",
+        "layer": "L0",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestSmokeDataIntegrity",
+        "lineno": 204
+      },
+      {
+        "name": "TestSmokeDataIntegrity::test_generated_tests_to_dict_keys",
+        "layer": "L0",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestSmokeDataIntegrity",
+        "lineno": 215
+      },
+      {
+        "name": "TestSmokeDataIntegrity::test_analysis_result_to_dict_keys",
+        "layer": "L0",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestSmokeDataIntegrity",
+        "lineno": 223
+      },
+      {
+        "name": "TestSmokeErrorHandling::test_analyze_error_is_exception_subclass",
+        "layer": "L0",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestSmokeErrorHandling",
+        "lineno": 240
+      },
+      {
+        "name": "TestSmokeErrorHandling::test_generate_error_is_exception_subclass",
+        "layer": "L0",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestSmokeErrorHandling",
+        "lineno": 247
+      },
+      {
+        "name": "TestSmokeErrorHandling::test_analyze_error_has_message",
+        "layer": "L0",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestSmokeErrorHandling",
+        "lineno": 254
+      },
+      {
+        "name": "TestSmokeErrorHandling::test_generate_error_has_message",
+        "layer": "L0",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestSmokeErrorHandling",
+        "lineno": 260
+      },
+      {
+        "name": "TestSmokeInvariant::test_total_cells_always_110",
+        "layer": "L0",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestSmokeInvariant",
+        "lineno": 276
+      },
+      {
+        "name": "TestSmokeInvariant::test_layers_has_exactly_11_entries",
+        "layer": "L0",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestSmokeInvariant",
+        "lineno": 282
+      },
+      {
+        "name": "TestSmokeInvariant::test_directions_has_exactly_10_entries",
+        "layer": "L0",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestSmokeInvariant",
+        "lineno": 287
+      },
+      {
+        "name": "TestContractDataIntegrity::test_map_assumptions_every_assumption_in_covered_or_uncovered",
+        "layer": "L1",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestContractDataIntegrity",
+        "lineno": 301
+      },
+      {
+        "name": "TestContractDataIntegrity::test_map_assumptions_no_duplicate_in_uncovered",
+        "layer": "L1",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestContractDataIntegrity",
+        "lineno": 313
+      },
+      {
+        "name": "TestContractDataIntegrity::test_generate_report_contains_module_name",
+        "layer": "L1",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestContractDataIntegrity",
+        "lineno": 321
+      },
+      {
+        "name": "TestContractDataIntegrity::test_coverage_matrix_items_length_matches_constructor",
+        "layer": "L1",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestContractDataIntegrity",
+        "lineno": 327
+      },
+      {
+        "name": "TestContractInvariant::test_coverage_matrix_to_dict_round_trip_preserves_counts",
+        "layer": "L1",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestContractInvariant",
+        "lineno": 344
+      },
+      {
+        "name": "TestContractInvariant::test_blind_spot_report_to_dict_round_trip_preserves_uncovered_count",
+        "layer": "L1",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestContractInvariant",
+        "lineno": 354
+      },
+      {
+        "name": "TestContractInvariant::test_items_for_returns_item_at_valid_cell",
+        "layer": "L1",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestContractInvariant",
+        "lineno": 363
+      },
+      {
+        "name": "TestBoundaryAPI::test_analyze_coverage_empty_file_path_raises",
+        "layer": "L2",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestBoundaryAPI",
+        "lineno": 387
+      },
+      {
+        "name": "TestBoundaryAPI::test_coverage_matrix_empty_list_zero_pct",
+        "layer": "L2",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestBoundaryAPI",
+        "lineno": 393
+      },
+      {
+        "name": "TestBoundaryAPI::test_coverage_matrix_none_layer_unaffected",
+        "layer": "L2",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestBoundaryAPI",
+        "lineno": 399
+      },
+      {
+        "name": "TestBoundaryAPI::test_map_assumptions_zero_assumptions_zero_uncovered",
+        "layer": "L2",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestBoundaryAPI",
+        "lineno": 416
+      },
+      {
+        "name": "TestBoundaryAPI::test_generate_report_empty_module_name",
+        "layer": "L2",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestBoundaryAPI",
+        "lineno": 423
+      },
+      {
+        "name": "TestBoundaryInvariant::test_coverage_pct_minimum_zero",
+        "layer": "L2",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestBoundaryInvariant",
+        "lineno": 439
+      },
+      {
+        "name": "TestBoundaryInvariant::test_coverage_pct_maximum_100",
+        "layer": "L2",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestBoundaryInvariant",
+        "lineno": 445
+      },
+      {
+        "name": "TestBoundaryInvariant::test_kill_score_minimum_zero",
+        "layer": "L2",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestBoundaryInvariant",
+        "lineno": 451
+      },
+      {
+        "name": "TestBoundaryInvariant::test_kill_score_maximum_one",
+        "layer": "L2",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestBoundaryInvariant",
+        "lineno": 457
+      },
+      {
+        "name": "TestPropertyAPI::test_valid_cell_pair_reports_covered",
+        "layer": "L3",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestPropertyAPI",
+        "lineno": 472
+      },
+      {
+        "name": "TestPropertyAPI::test_items_for_returns_only_matching_cell",
+        "layer": "L3",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestPropertyAPI",
+        "lineno": 488
+      },
+      {
+        "name": "TestPropertyAPI::test_covered_cells_returns_set",
+        "layer": "L3",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestPropertyAPI",
+        "lineno": 504
+      },
+      {
+        "name": "TestAdversarialResource::test_analyze_file_nonexistent_raises_file_not_found",
+        "layer": "L4",
+        "direction": "D5",
+        "source": "marker",
+        "class_name": "TestAdversarialResource",
+        "lineno": 519
+      },
+      {
+        "name": "TestAdversarialResource::test_analyze_file_directory_raises",
+        "layer": "L4",
+        "direction": "D5",
+        "source": "marker",
+        "class_name": "TestAdversarialResource",
+        "lineno": 525
+      },
+      {
+        "name": "TestAdversarialResource::test_generate_file_nonexistent_source_raises",
+        "layer": "L4",
+        "direction": "D5",
+        "source": "marker",
+        "class_name": "TestAdversarialResource",
+        "lineno": 531
+      },
+      {
+        "name": "TestAdversarialResource::test_write_report_readonly_path_raises",
+        "layer": "L4",
+        "direction": "D5",
+        "source": "marker",
+        "class_name": "TestAdversarialResource",
+        "lineno": 547
+      },
+      {
+        "name": "TestAdversarialInvariant::test_testitem_none_layer_coverage_matrix_works",
+        "layer": "L4",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestAdversarialInvariant",
+        "lineno": 566
+      },
+      {
+        "name": "TestAdversarialInvariant::test_testitem_none_direction_coverage_matrix_works",
+        "layer": "L4",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestAdversarialInvariant",
+        "lineno": 579
+      },
+      {
+        "name": "TestAdversarialInvariant::test_verify_result_zero_total_no_crash",
+        "layer": "L4",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestAdversarialInvariant",
+        "lineno": 592
+      },
+      {
+        "name": "TestAdversarialInvariant::test_blind_spot_covered_no_coverage_matrix_no_crash",
+        "layer": "L4",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestAdversarialInvariant",
+        "lineno": 598
+      },
+      {
+        "name": "TestFallbackNumeric::test_verify_result_zero_total_kill_score_zero",
+        "layer": "L4b",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestFallbackNumeric",
+        "lineno": 615
+      },
+      {
+        "name": "TestFallbackNumeric::test_verify_result_zero_killed_zero_total_rating_weak",
+        "layer": "L4b",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestFallbackNumeric",
+        "lineno": 622
+      },
+      {
+        "name": "TestFallbackNumeric::test_coverage_matrix_zero_items_pct_zero_not_nan",
+        "layer": "L4b",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestFallbackNumeric",
+        "lineno": 628
+      },
+      {
+        "name": "TestFallbackAPI::test_parse_response_missing_assumptions_key_defaults_empty",
+        "layer": "L4b",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestFallbackAPI",
+        "lineno": 645
+      },
+      {
+        "name": "TestFallbackAPI::test_parse_response_missing_invariants_key_defaults_empty",
+        "layer": "L4b",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestFallbackAPI",
+        "lineno": 651
+      },
+      {
+        "name": "TestFallbackAPI::test_parse_assumption_missing_type_defaults_unknown",
+        "layer": "L4b",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestFallbackAPI",
+        "lineno": 657
+      },
+      {
+        "name": "TestFallbackAPI::test_parse_assumption_missing_severity_defaults_medium",
+        "layer": "L4b",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestFallbackAPI",
+        "lineno": 664
+      },
+      {
+        "name": "TestStateNumeric::test_coverage_pct_increases_from_zero_to_nonzero",
+        "layer": "L5",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestStateNumeric",
+        "lineno": 680
+      },
+      {
+        "name": "TestStateNumeric::test_coverage_pct_unchanged_same_cell",
+        "layer": "L5",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestStateNumeric",
+        "lineno": 692
+      },
+      {
+        "name": "TestStateNumeric::test_kill_score_changes_with_killed_increasing",
+        "layer": "L5",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestStateNumeric",
+        "lineno": 705
+      },
+      {
+        "name": "TestStateDataIntegrity::test_to_dict_reflects_correct_count_after_adding",
+        "layer": "L5",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestStateDataIntegrity",
+        "lineno": 728
+      },
+      {
+        "name": "TestStateDataIntegrity::test_covered_cells_grows_with_new_cells",
+        "layer": "L5",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestStateDataIntegrity",
+        "lineno": 744
+      },
+      {
+        "name": "TestStateDataIntegrity::test_blind_spot_uncovered_shrinks_as_covered",
+        "layer": "L5",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestStateDataIntegrity",
+        "lineno": 760
+      },
+      {
+        "name": "TestStateInvariant::test_coverage_pct_consistent_with_counts",
+        "layer": "L5",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestStateInvariant",
+        "lineno": 793
+      },
+      {
+        "name": "TestStateInvariant::test_covered_plus_uncovered_equals_total",
+        "layer": "L5",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestStateInvariant",
+        "lineno": 807
+      },
+      {
+        "name": "TestStateInvariant::test_marker_plus_inferred_equals_total_items",
+        "layer": "L5",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestStateInvariant",
+        "lineno": 821
+      },
+      {
+        "name": "TestNegativeSpaceNumeric::test_coverage_pct_never_negative",
+        "layer": "L9",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestNegativeSpaceNumeric",
+        "lineno": 845
+      },
+      {
+        "name": "TestNegativeSpaceNumeric::test_coverage_pct_never_above_100",
+        "layer": "L9",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestNegativeSpaceNumeric",
+        "lineno": 852
+      },
+      {
+        "name": "TestNegativeSpaceNumeric::test_kill_score_never_negative",
+        "layer": "L9",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestNegativeSpaceNumeric",
+        "lineno": 859
+      },
+      {
+        "name": "TestNegativeSpaceNumeric::test_kill_score_never_above_one_when_total_positive",
+        "layer": "L9",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestNegativeSpaceNumeric",
+        "lineno": 866
+      },
+      {
+        "name": "TestNegativeSpaceErrorHandling::test_parse_response_invalid_json_raises_analyze_error",
+        "layer": "L9",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestNegativeSpaceErrorHandling",
+        "lineno": 883
+      },
+      {
+        "name": "TestNegativeSpaceErrorHandling::test_parse_generated_code_empty_string_raises_generate_error",
+        "layer": "L9",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestNegativeSpaceErrorHandling",
+        "lineno": 889
+      },
+      {
+        "name": "TestNegativeSpaceErrorHandling::test_parse_generated_code_syntax_error_raises_generate_error",
+        "layer": "L9",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestNegativeSpaceErrorHandling",
+        "lineno": 895
+      },
+      {
+        "name": "TestNegativeSpaceErrorHandling::test_analyze_file_nonexistent_raises_not_empty_result",
+        "layer": "L9",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestNegativeSpaceErrorHandling",
+        "lineno": 901
+      },
+      {
+        "name": "TestFallback::test_no_markers_fallback_to_inferred",
+        "layer": "L4b",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestFallback",
+        "lineno": 145
+      },
+      {
+        "name": "TestFallback::test_no_marker_no_inferrable_name_layer_is_none",
+        "layer": "L4b",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestFallback",
+        "lineno": 163
+      },
+      {
+        "name": "TestFallback::test_standalone_function_no_marker_not_collected",
+        "layer": "L4b",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestFallback",
+        "lineno": 179
+      },
+      {
+        "name": "TestFallback::test_mutmut_not_installed_raises_filenotfounderror",
+        "layer": "L4b",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestFallback",
+        "lineno": 193
+      },
+      {
+        "name": "TestFallback::test_malformed_json_raises_analyze_error",
+        "layer": "L4b",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestFallback",
+        "lineno": 204
+      },
+      {
+        "name": "TestFallback::test_missing_assumptions_key_defaults_to_empty_list",
+        "layer": "L4b",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestFallback",
+        "lineno": 213
+      },
+      {
+        "name": "TestFallback::test_missing_invariants_key_defaults_to_empty_list",
+        "layer": "L4b",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestFallback",
+        "lineno": 223
+      },
+      {
+        "name": "TestFallback::test_assumption_missing_severity_defaults_to_medium",
+        "layer": "L4b",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestFallback",
+        "lineno": 233
+      },
+      {
+        "name": "TestFallback::test_assumption_missing_suggested_layer_defaults_to_l4",
+        "layer": "L4b",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestFallback",
+        "lineno": 258
+      },
+      {
+        "name": "TestFallback::test_empty_blind_spots_returns_early_no_provider_call",
+        "layer": "L4b",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestFallback",
+        "lineno": 285
+      },
+      {
+        "name": "TestFallback::test_all_blind_spots_covered_returns_early_no_provider_call",
+        "layer": "L4b",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestFallback",
+        "lineno": 297
+      },
+      {
+        "name": "TestFallback::test_no_coverage_matrix_report_still_generated",
+        "layer": "L4b",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestFallback",
+        "lineno": 312
+      },
+      {
+        "name": "TestFallback::test_no_verify_result_report_still_generated",
+        "layer": "L4b",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestFallback",
+        "lineno": 324
+      },
+      {
+        "name": "TestFallback::test_no_scaffold_info_report_still_generated",
+        "layer": "L4b",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestFallback",
+        "lineno": 334
+      },
+      {
+        "name": "TestFallbackChain::test_null_assumption_entries_skipped_valid_kept",
+        "layer": "L4b",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestFallbackChain",
+        "lineno": 353
+      },
+      {
+        "name": "TestFallbackChain::test_extra_unknown_fields_ignored",
+        "layer": "L4b",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestFallbackChain",
+        "lineno": 381
+      },
+      {
+        "name": "TestFallbackChain::test_syntax_error_raises_no_silent_fallback",
+        "layer": "L4b",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestFallbackChain",
+        "lineno": 416
+      },
+      {
+        "name": "TestFallbackChain::test_strip_fences_no_fences_returns_as_is",
+        "layer": "L4b",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestFallbackChain",
+        "lineno": 424
+      },
+      {
+        "name": "TestSmoke::test_generated_tests_creation",
+        "layer": "L0",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 105
+      },
+      {
+        "name": "TestSmoke::test_generated_tests_valid_code",
+        "layer": "L0",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 114
+      },
+      {
+        "name": "TestSmoke::test_generated_tests_invalid_code",
+        "layer": "L0",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 120
+      },
+      {
+        "name": "TestSmoke::test_generate_tests_callable",
+        "layer": "L0",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 127
+      },
+      {
+        "name": "TestContract::test_generated_tests_fields",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 144
+      },
+      {
+        "name": "TestContract::test_summary_format",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 158
+      },
+      {
+        "name": "TestContract::test_to_dict_keys",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 165
+      },
+      {
+        "name": "TestContract::test_build_generation_prompt_contains_source",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 185
+      },
+      {
+        "name": "TestContract::test_build_generation_prompt_counts_spots",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 195
+      },
+      {
+        "name": "TestContract::test_generate_tests_returns_correct_counts",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 202
+      },
+      {
+        "name": "TestEdgeCases::test_empty_blind_spots_list",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 222
+      },
+      {
+        "name": "TestEdgeCases::test_all_covered_blind_spots",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 230
+      },
+      {
+        "name": "TestEdgeCases::test_single_blind_spot",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 239
+      },
+      {
+        "name": "TestEdgeCases::test_zero_test_count_when_no_tests_in_code",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 247
+      },
+      {
+        "name": "TestEdgeCases::test_mixed_covered_and_uncovered",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 256
+      },
+      {
+        "name": "TestEdgeCases::test_empty_source_code",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 267
+      },
+      {
+        "name": "TestAdversarial::test_parse_invalid_python_raises_generate_error",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 286
+      },
+      {
+        "name": "TestAdversarial::test_parse_empty_string_raises_generate_error",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 294
+      },
+      {
+        "name": "TestAdversarial::test_parse_only_markdown_fences_no_code_raises_generate_error",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 303
+      },
+      {
+        "name": "TestAdversarial::test_parse_code_with_no_test_functions",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 313
+      },
+      {
+        "name": "TestAdversarial::test_parse_code_with_no_markers",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 324
+      },
+      {
+        "name": "TestAdversarial::test_generate_tests_invalid_python_raises",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 333
+      },
+      {
+        "name": "TestAdversarial::test_generate_tests_empty_string_raises",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 341
+      },
+      {
+        "name": "TestAdversarial::test_extract_markers_malformed_missing_direction",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 353
+      },
+      {
+        "name": "TestAdversarial::test_extract_markers_malformed_missing_layer",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 362
+      },
+      {
+        "name": "TestAdversarial::test_extract_markers_single_quotes",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 371
+      },
+      {
+        "name": "TestAdversarial::test_extract_markers_no_whitespace",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 380
+      },
+      {
+        "name": "TestAdversarial::test_extract_markers_multiple",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 389
+      },
+      {
+        "name": "TestAdversarial::test_count_test_functions_syntax_errors",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 405
+      },
+      {
+        "name": "TestAdversarial::test_count_test_functions_empty_code",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 412
+      },
+      {
+        "name": "TestAdversarial::test_count_test_functions_nested",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 417
+      },
+      {
+        "name": "TestAdversarial::test_count_test_functions_excludes_non_test",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 429
+      },
+      {
+        "name": "TestNegativeSpace::test_empty_list_does_not_call_provider",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 451
+      },
+      {
+        "name": "TestNegativeSpace::test_all_covered_does_not_call_provider",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 464
+      },
+      {
+        "name": "TestNegativeSpace::test_is_valid_python_no_raise_on_empty_code",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 478
+      },
+      {
+        "name": "TestNegativeSpace::test_parse_generated_code_rejects_non_python_text",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 485
+      },
+      {
+        "name": "TestNegativeSpace::test_extract_markers_no_false_positives_on_plain_text",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 494
+      },
+      {
+        "name": "TestNegativeSpace::test_count_test_functions_no_false_positives_on_strings",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 500
+      },
+      {
+        "name": "TestNegativeSpace::test_generate_tests_does_not_return_none",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 507
+      },
+      {
+        "name": "TestNegativeSpace::test_to_dict_markers_is_list_not_other_type",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 522
+      },
+      {
+        "name": "TestSmoke::test_map_assumptions_callable",
+        "layer": "L0",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 103
+      },
+      {
+        "name": "TestSmoke::test_map_assumptions_with_coverage",
+        "layer": "L0",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 110
+      },
+      {
+        "name": "TestSmoke::test_blind_spot_dataclass_fields",
+        "layer": "L0",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 118
+      },
+      {
+        "name": "TestSmoke::test_blind_spot_report_defaults",
+        "layer": "L0",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 129
+      },
+      {
+        "name": "TestContract::test_blind_spot_layer_property",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 145
+      },
+      {
+        "name": "TestContract::test_blind_spot_direction_property",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 155
+      },
+      {
+        "name": "TestContract::test_blind_spot_severity_property",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 165
+      },
+      {
+        "name": "TestContract::test_blind_spot_cell_property",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 175
+      },
+      {
+        "name": "TestContract::test_uncovered_excludes_covered",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 186
+      },
+      {
+        "name": "TestContract::test_covered_excludes_uncovered",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 200
+      },
+      {
+        "name": "TestContract::test_by_severity_groups_uncovered",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 214
+      },
+      {
+        "name": "TestContract::test_by_cell_groups_uncovered",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 231
+      },
+      {
+        "name": "TestContract::test_summary_format",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 249
+      },
+      {
+        "name": "TestContract::test_suggested_test_equals_violation",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 261
+      },
+      {
+        "name": "TestContract::test_invariants_copied_from_analysis",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 270
+      },
+      {
+        "name": "TestContract::test_none_coverage_means_all_uncovered",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 279
+      },
+      {
+        "name": "TestEdgeCases::test_empty_analysis",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 300
+      },
+      {
+        "name": "TestEdgeCases::test_empty_analysis_with_coverage",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 309
+      },
+      {
+        "name": "TestEdgeCases::test_single_assumption_uncovered",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 318
+      },
+      {
+        "name": "TestEdgeCases::test_single_assumption_covered",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 329
+      },
+      {
+        "name": "TestEdgeCases::test_all_covered",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 340
+      },
+      {
+        "name": "TestEdgeCases::test_all_uncovered",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 359
+      },
+      {
+        "name": "TestEdgeCases::test_empty_coverage_matrix",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 373
+      },
+      {
+        "name": "TestEdgeCases::test_high_severity_uncovered_only_high",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 384
+      },
+      {
+        "name": "TestAdversarial::test_invalid_layer_value_in_assumption",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 408
+      },
+      {
+        "name": "TestAdversarial::test_invalid_direction_value_in_assumption",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 422
+      },
+      {
+        "name": "TestAdversarial::test_assumption_empty_description",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 436
+      },
+      {
+        "name": "TestAdversarial::test_assumption_empty_violation",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 450
+      },
+      {
+        "name": "TestAdversarial::test_assumption_empty_function",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 461
+      },
+      {
+        "name": "TestAdversarial::test_unknown_severity_not_in_high_medium_low",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 475
+      },
+      {
+        "name": "TestAdversarial::test_assumption_line_zero",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 494
+      },
+      {
+        "name": "TestAdversarial::test_assumption_line_negative",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 506
+      },
+      {
+        "name": "TestAdversarial::test_duplicate_cells_same_layer_direction",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 520
+      },
+      {
+        "name": "TestAdversarial::test_mixed_valid_and_invalid_layer",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 540
+      },
+      {
+        "name": "TestAdversarial::test_mixed_valid_and_invalid_severity",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 557
+      },
+      {
+        "name": "TestAdversarial::test_coverage_with_invalid_layer_does_not_match",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 572
+      },
+      {
+        "name": "TestNegativeSpace::test_to_markdown_no_crash_on_empty",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 598
+      },
+      {
+        "name": "TestNegativeSpace::test_to_dict_no_crash_on_empty",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 606
+      },
+      {
+        "name": "TestNegativeSpace::test_to_dict_no_none_strings",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 615
+      },
+      {
+        "name": "TestNegativeSpace::test_map_assumptions_does_not_mutate_input",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 635
+      },
+      {
+        "name": "TestNegativeSpace::test_map_assumptions_does_not_mutate_invariants",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 648
+      },
+      {
+        "name": "TestNegativeSpace::test_report_invariants_are_copy_not_same_object",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 657
+      },
+      {
+        "name": "TestNegativeSpace::test_to_dict_is_json_serializable",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 666
+      },
+      {
+        "name": "TestNegativeSpace::test_to_markdown_includes_invariants_section",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 679
+      },
+      {
+        "name": "TestNegativeSpace::test_to_markdown_includes_covered_section",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 691
+      },
+      {
+        "name": "TestNegativeSpace::test_uncovered_count_never_negative",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 704
+      },
+      {
+        "name": "TestNegativeSpace::test_covered_count_never_negative",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 710
+      },
+      {
+        "name": "TestNegativeSpace::test_uncovered_and_covered_disjoint",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 716
+      },
+      {
+        "name": "TestNegativeSpace::test_by_severity_does_not_include_covered",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 731
+      },
+      {
+        "name": "TestNegativeSpace::test_by_cell_does_not_include_covered",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 747
+      },
+      {
+        "name": "TestProperty::test_coverage_pct_always_in_range",
+        "layer": "L3",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestProperty",
+        "lineno": 128
+      },
+      {
+        "name": "TestProperty::test_total_cells_always_110",
+        "layer": "L3",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestProperty",
+        "lineno": 136
+      },
+      {
+        "name": "TestProperty::test_covered_cells_subset_of_all_pairs",
+        "layer": "L3",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestProperty",
+        "lineno": 143
+      },
+      {
+        "name": "TestProperty::test_kill_score_always_in_unit_interval",
+        "layer": "L3",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestProperty",
+        "lineno": 151
+      },
+      {
+        "name": "TestProperty::test_rating_always_valid_label",
+        "layer": "L3",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestProperty",
+        "lineno": 165
+      },
+      {
+        "name": "TestProperty::test_blind_spot_conservation_uncovered_plus_covered",
+        "layer": "L3",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestProperty",
+        "lineno": 178
+      },
+      {
+        "name": "TestProperty::test_blind_spot_conservation_counts",
+        "layer": "L3",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestProperty",
+        "lineno": 185
+      },
+      {
+        "name": "TestProperty::test_blind_spot_conservation_with_coverage",
+        "layer": "L3",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestProperty",
+        "lineno": 192
+      },
+      {
+        "name": "TestProperty::test_generated_tests_test_count_non_negative",
+        "layer": "L3",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestProperty",
+        "lineno": 218
+      },
+      {
+        "name": "TestProperty::test_generated_tests_blind_spots_covered_non_negative",
+        "layer": "L3",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestProperty",
+        "lineno": 228
+      },
+      {
+        "name": "TestProperty::test_generated_tests_markers_always_list",
+        "layer": "L3",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestProperty",
+        "lineno": 237
+      },
+      {
+        "name": "TestPropertyNumeric::test_coverage_pct_never_negative",
+        "layer": "L3",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestPropertyNumeric",
+        "lineno": 257
+      },
+      {
+        "name": "TestPropertyNumeric::test_coverage_pct_never_above_100",
+        "layer": "L3",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestPropertyNumeric",
+        "lineno": 264
+      },
+      {
+        "name": "TestPropertyNumeric::test_kill_score_never_negative",
+        "layer": "L3",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestPropertyNumeric",
+        "lineno": 270
+      },
+      {
+        "name": "TestPropertyNumeric::test_kill_score_never_above_one",
+        "layer": "L3",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestPropertyNumeric",
+        "lineno": 276
+      },
+      {
+        "name": "TestPropertyNumeric::test_blind_spot_counts_never_negative",
+        "layer": "L3",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestPropertyNumeric",
+        "lineno": 282
+      },
+      {
+        "name": "TestPropertyNumeric::test_blind_spot_counts_never_negative_with_coverage",
+        "layer": "L3",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestPropertyNumeric",
+        "lineno": 290
+      },
+      {
+        "name": "TestPropertyDataIntegrity::test_coverage_matrix_to_dict_json_serializable",
+        "layer": "L3",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestPropertyDataIntegrity",
+        "lineno": 312
+      },
+      {
+        "name": "TestPropertyDataIntegrity::test_blind_spot_report_to_dict_json_serializable",
+        "layer": "L3",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestPropertyDataIntegrity",
+        "lineno": 320
+      },
+      {
+        "name": "TestPropertyDataIntegrity::test_generated_tests_to_dict_json_serializable",
+        "layer": "L3",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestPropertyDataIntegrity",
+        "lineno": 327
+      },
+      {
+        "name": "TestPropertyDataIntegrity::test_analysis_result_to_dict_json_serializable",
+        "layer": "L3",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestPropertyDataIntegrity",
+        "lineno": 338
+      },
+      {
+        "name": "TestPropertyDataIntegrity::test_verify_result_to_dict_json_serializable",
+        "layer": "L3",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestPropertyDataIntegrity",
+        "lineno": 347
+      },
+      {
+        "name": "TestPropertyDataIntegrity::test_coverage_matrix_to_dict_round_trip_keys",
+        "layer": "L3",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestPropertyDataIntegrity",
+        "lineno": 354
+      },
+      {
+        "name": "TestPropertyDataIntegrity::test_blind_spot_report_to_dict_round_trip_keys",
+        "layer": "L3",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestPropertyDataIntegrity",
+        "lineno": 363
+      },
+      {
+        "name": "TestPropertyDataIntegrity::test_generated_tests_to_dict_round_trip_keys",
+        "layer": "L3",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestPropertyDataIntegrity",
+        "lineno": 372
+      },
+      {
+        "name": "TestPropertyDataIntegrity::test_analysis_result_to_dict_round_trip_keys",
+        "layer": "L3",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestPropertyDataIntegrity",
+        "lineno": 381
+      },
+      {
+        "name": "TestPropertyDataIntegrity::test_verify_result_to_dict_round_trip_keys",
+        "layer": "L3",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestPropertyDataIntegrity",
+        "lineno": 390
+      },
+      {
+        "name": "TestSmoke::test_generate_report_callable_with_just_module_name",
+        "layer": "L0",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 69
+      },
+      {
+        "name": "TestSmoke::test_write_report_writes_file_to_disk",
+        "layer": "L0",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 77
+      },
+      {
+        "name": "TestSmoke::test_generate_report_json_format_returns_string",
+        "layer": "L0",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 88
+      },
+      {
+        "name": "TestContract::test_markdown_contains_lmtrust_header",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 103
+      },
+      {
+        "name": "TestContract::test_json_has_module_key",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 109
+      },
+      {
+        "name": "TestContract::test_markdown_contains_summary_section",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 117
+      },
+      {
+        "name": "TestContract::test_markdown_header_contains_module_name_in_backticks",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 123
+      },
+      {
+        "name": "TestEdgeCases::test_empty_report_no_data",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 136
+      },
+      {
+        "name": "TestEdgeCases::test_report_with_only_coverage",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 148
+      },
+      {
+        "name": "TestEdgeCases::test_report_with_only_verify",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 160
+      },
+      {
+        "name": "TestEdgeCases::test_report_with_only_scaffold_info",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 170
+      },
+      {
+        "name": "TestEdgeCases::test_json_empty_report_has_only_module",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 181
+      },
+      {
+        "name": "TestAdversarial::test_coverage_with_invalid_layer_l99",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 195
+      },
+      {
+        "name": "TestAdversarial::test_verify_result_kill_score_above_one",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 204
+      },
+      {
+        "name": "TestAdversarial::test_verify_result_negative_survived",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 215
+      },
+      {
+        "name": "TestAdversarial::test_json_with_invalid_layer_produces_valid_json",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 223
+      },
+      {
+        "name": "TestNegativeSpace::test_markdown_does_not_contain_none_text",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 239
+      },
+      {
+        "name": "TestNegativeSpace::test_json_no_null_required_fields",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 250
+      },
+      {
+        "name": "TestNegativeSpace::test_markdown_empty_coverage_matrix_no_crash",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 273
+      },
+      {
+        "name": "TestNegativeSpace::test_write_report_nested_path_with_existing_dirs",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 283
+      },
+      {
+        "name": "TestNegativeSpace::test_write_report_creates_missing_parent_dirs",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 293
+      },
+      {
+        "name": "TestNegativeSpace::test_json_empty_coverage_no_null_values",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 302
+      },
+      {
+        "name": "test_extract_functions_is_callable",
+        "layer": "L0",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 40
+      },
+      {
+        "name": "test_scaffold_tests_is_callable",
+        "layer": "L0",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 47
+      },
+      {
+        "name": "test_extract_functions_returns_functioninfo_with_required_fields",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 58
+      },
+      {
+        "name": "test_extract_functions_method_has_is_method_true_and_class_name",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 71
+      },
+      {
+        "name": "test_scaffold_tests_result_has_layers_and_output_file",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 92
+      },
+      {
+        "name": "test_extract_functions_empty_source_returns_empty_list",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 105
+      },
+      {
+        "name": "test_extract_functions_single_function",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 111
+      },
+      {
+        "name": "test_extract_functions_function_with_no_params",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 119
+      },
+      {
+        "name": "test_extract_functions_function_with_many_params",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 126
+      },
+      {
+        "name": "test_extract_functions_class_with_many_methods",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 134
+      },
+      {
+        "name": "test_extract_functions_syntax_error_raises_syntaxerror",
+        "layer": "L4",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 155
+      },
+      {
+        "name": "test_extract_functions_function_named_test_prefix",
+        "layer": "L4",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 162
+      },
+      {
+        "name": "test_extract_functions_nested_classes_methods_extracted",
+        "layer": "L4",
+        "direction": "D2",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 169
+      },
+      {
+        "name": "test_detect_stateful_classes_init_without_state_returns_false",
+        "layer": "L4",
+        "direction": "D2",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 187
+      },
+      {
+        "name": "test_extract_functions_lambda_not_collected",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 201
+      },
+      {
+        "name": "test_scaffold_tests_creates_output_dir_if_not_exists",
+        "layer": "L5",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 212
+      },
+      {
+        "name": "test_scaffold_tests_overwrites_existing_file",
+        "layer": "L5",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 223
+      },
+      {
+        "name": "test_scaffold_tests_layers_source_explicit_vs_auto",
+        "layer": "L5",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 238
+      },
+      {
+        "name": "test_detect_stateful_classes_with_self_assignment_returns_true",
+        "layer": "L5",
+        "direction": "D2",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 248
+      },
+      {
+        "name": "test_extract_functions_does_not_collect_assignments",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 265
+      },
+      {
+        "name": "test_generate_skeleton_contains_placeholders_not_real_assertions",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 283
+      },
+      {
+        "name": "test_auto_detect_layers_no_duplicate_layers",
+        "layer": "L9",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 296
+      },
+      {
+        "name": "test_detect_file_io_returns_false_for_no_io",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 317
+      },
+      {
+        "name": "test_detect_file_io_returns_true_for_open_call",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "<module>",
+        "lineno": 324
+      },
+      {
+        "name": "TestSmoke::test_parse_mutmut_results_is_callable",
+        "layer": "L0",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 28
+      },
+      {
+        "name": "TestSmoke::test_verify_result_constructible_with_defaults",
+        "layer": "L0",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 34
+      },
+      {
+        "name": "TestSmoke::test_verify_result_constructible_with_all_fields",
+        "layer": "L0",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 43
+      },
+      {
+        "name": "TestSmoke::test_format_result_is_callable",
+        "layer": "L0",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 61
+      },
+      {
+        "name": "TestContract::test_kill_score_equals_killed_div_total",
+        "layer": "L1",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 75
+      },
+      {
+        "name": "TestContract::test_kill_score_with_timeout_and_skipped_in_total",
+        "layer": "L1",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 81
+      },
+      {
+        "name": "TestContract::test_rating_threshold_excellent_at_0_8",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 88
+      },
+      {
+        "name": "TestContract::test_rating_threshold_acceptable_at_0_5",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 95
+      },
+      {
+        "name": "TestContract::test_rating_threshold_weak_below_0_5",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 102
+      },
+      {
+        "name": "TestContract::test_to_dict_has_all_required_keys",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 109
+      },
+      {
+        "name": "TestContract::test_rating_label_matches_rating",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 131
+      },
+      {
+        "name": "TestEdgeCases::test_zero_mutations_kill_score_is_zero",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 145
+      },
+      {
+        "name": "TestEdgeCases::test_all_killed_kill_score_is_one",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 152
+      },
+      {
+        "name": "TestEdgeCases::test_all_survived_kill_score_is_zero",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 159
+      },
+      {
+        "name": "TestEdgeCases::test_parse_empty_output_string",
+        "layer": "L2",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 166
+      },
+      {
+        "name": "TestEdgeCases::test_parse_whitespace_only_output",
+        "layer": "L2",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 178
+      },
+      {
+        "name": "TestAdversarial::test_extra_whitespace_around_numbers_still_parsed",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 193
+      },
+      {
+        "name": "TestAdversarial::test_negative_numbers_in_output_silently_dropped",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 201
+      },
+      {
+        "name": "TestAdversarial::test_malformed_output_does_not_crash",
+        "layer": "L4",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 214
+      },
+      {
+        "name": "TestAdversarial::test_unicode_in_output_does_not_crash",
+        "layer": "L4",
+        "direction": "D8",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 223
+      },
+      {
+        "name": "TestAdversarial::test_survived_ids_with_non_numeric_prefix_not_extracted",
+        "layer": "L4",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 231
+      },
+      {
+        "name": "TestAdversarial::test_survived_ids_extracts_numeric_prefix_lines",
+        "layer": "L4",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 242
+      },
+      {
+        "name": "TestAdversarial::test_multiple_killed_lines_last_wins",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 250
+      },
+      {
+        "name": "TestNegativeSpace::test_kill_score_never_exceeds_one_when_killed_equals_total",
+        "layer": "L9",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 267
+      },
+      {
+        "name": "TestNegativeSpace::test_kill_score_never_negative",
+        "layer": "L9",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 273
+      },
+      {
+        "name": "TestNegativeSpace::test_total_never_negative_with_default_construction",
+        "layer": "L9",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 281
+      },
+      {
+        "name": "TestNegativeSpace::test_format_result_never_crashes_on_empty_result",
+        "layer": "L9",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 287
+      },
+      {
+        "name": "TestNegativeSpace::test_format_result_never_crashes_on_full_result",
+        "layer": "L9",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 295
+      },
+      {
+        "name": "TestNegativeSpace::test_to_dict_kill_score_rounded_to_4_decimals",
+        "layer": "L9",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 303
+      },
+      {
+        "name": "TestNegativeSpace::test_to_dict_kill_pct_consistent_with_kill_score",
+        "layer": "L9",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 312
+      }
+    ],
+    "uncovered": [
+      {
+        "layer": "L0",
+        "direction": "D5"
+      },
+      {
+        "layer": "L0",
+        "direction": "D6"
+      },
+      {
+        "layer": "L0",
+        "direction": "D8"
+      },
+      {
+        "layer": "L0",
+        "direction": "D9"
+      },
+      {
+        "layer": "L1",
+        "direction": "D2"
+      },
+      {
+        "layer": "L1",
+        "direction": "D4"
+      },
+      {
+        "layer": "L1",
+        "direction": "D5"
+      },
+      {
+        "layer": "L1",
+        "direction": "D6"
+      },
+      {
+        "layer": "L1",
+        "direction": "D8"
+      },
+      {
+        "layer": "L1",
+        "direction": "D9"
+      },
+      {
+        "layer": "L2",
+        "direction": "D2"
+      },
+      {
+        "layer": "L2",
+        "direction": "D4"
+      },
+      {
+        "layer": "L2",
+        "direction": "D5"
+      },
+      {
+        "layer": "L2",
+        "direction": "D6"
+      },
+      {
+        "layer": "L2",
+        "direction": "D8"
+      },
+      {
+        "layer": "L2",
+        "direction": "D9"
+      },
+      {
+        "layer": "L3",
+        "direction": "D2"
+      },
+      {
+        "layer": "L3",
+        "direction": "D4"
+      },
+      {
+        "layer": "L3",
+        "direction": "D5"
+      },
+      {
+        "layer": "L3",
+        "direction": "D6"
+      },
+      {
+        "layer": "L3",
+        "direction": "D8"
+      },
+      {
+        "layer": "L3",
+        "direction": "D9"
+      },
+      {
+        "layer": "L4",
+        "direction": "D6"
+      },
+      {
+        "layer": "L4",
+        "direction": "D9"
+      },
+      {
+        "layer": "L4b",
+        "direction": "D2"
+      },
+      {
+        "layer": "L4b",
+        "direction": "D5"
+      },
+      {
+        "layer": "L4b",
+        "direction": "D6"
+      },
+      {
+        "layer": "L4b",
+        "direction": "D8"
+      },
+      {
+        "layer": "L4b",
+        "direction": "D9"
+      },
+      {
+        "layer": "L4b",
+        "direction": "D10"
+      },
+      {
+        "layer": "L5",
+        "direction": "D4"
+      },
+      {
+        "layer": "L5",
+        "direction": "D5"
+      },
+      {
+        "layer": "L5",
+        "direction": "D6"
+      },
+      {
+        "layer": "L5",
+        "direction": "D8"
+      },
+      {
+        "layer": "L5",
+        "direction": "D9"
+      },
+      {
+        "layer": "L6",
+        "direction": "D1"
+      },
+      {
+        "layer": "L6",
+        "direction": "D2"
+      },
+      {
+        "layer": "L6",
+        "direction": "D4"
+      },
+      {
+        "layer": "L6",
+        "direction": "D5"
+      },
+      {
+        "layer": "L6",
+        "direction": "D6"
+      },
+      {
+        "layer": "L6",
+        "direction": "D8"
+      },
+      {
+        "layer": "L6",
+        "direction": "D9"
+      },
+      {
+        "layer": "L6",
+        "direction": "D10"
+      },
+      {
+        "layer": "L7",
+        "direction": "D1"
+      },
+      {
+        "layer": "L7",
+        "direction": "D2"
+      },
+      {
+        "layer": "L7",
+        "direction": "D3"
+      },
+      {
+        "layer": "L7",
+        "direction": "D5"
+      },
+      {
+        "layer": "L7",
+        "direction": "D6"
+      },
+      {
+        "layer": "L7",
+        "direction": "D7"
+      },
+      {
+        "layer": "L7",
+        "direction": "D8"
+      },
+      {
+        "layer": "L7",
+        "direction": "D9"
+      },
+      {
+        "layer": "L7",
+        "direction": "D10"
+      },
+      {
+        "layer": "L8",
+        "direction": "D1"
+      },
+      {
+        "layer": "L8",
+        "direction": "D2"
+      },
+      {
+        "layer": "L8",
+        "direction": "D3"
+      },
+      {
+        "layer": "L8",
+        "direction": "D4"
+      },
+      {
+        "layer": "L8",
+        "direction": "D5"
+      },
+      {
+        "layer": "L8",
+        "direction": "D7"
+      },
+      {
+        "layer": "L8",
+        "direction": "D8"
+      },
+      {
+        "layer": "L8",
+        "direction": "D9"
+      },
+      {
+        "layer": "L8",
+        "direction": "D10"
+      },
+      {
+        "layer": "L9",
+        "direction": "D2"
+      },
+      {
+        "layer": "L9",
+        "direction": "D5"
+      },
+      {
+        "layer": "L9",
+        "direction": "D6"
+      },
+      {
+        "layer": "L9",
+        "direction": "D8"
+      },
+      {
+        "layer": "L9",
+        "direction": "D9"
+      }
+    ]
+  }
+}

@@ -1,0 +1,75 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lmtrust"
+version = "0.7.0"
+description = "Deep Blind Spot Testing — systematic discovery and testing of code blind spots"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+authors = [
+    {name = "LMTrust Team"},
+]
+keywords = [
+    "testing",
+    "blind-spot",
+    "mutation-testing",
+    "llm",
+    "pytest",
+    "test-generation",
+    "code-quality",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Testing",
+    "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = [
+    "click>=8.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/Aslan008/lmtrust"
+Repository = "https://github.com/Aslan008/lmtrust"
+Issues = "https://github.com/Aslan008/lmtrust/issues"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov",
+    "mutmut>=2.4",
+    "hypothesis>=6.0",
+]
+hypothesis = [
+    "hypothesis>=6.0",
+]
+analyze = [
+    "openai>=1.0",
+]
+
+[project.scripts]
+lmtrust = "lmtrust.cli:cli"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+markers = [
+    "lmtrust(layer, direction): LMTrust coverage marker — marks a test with its Layer and Direction",
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+]
+testpaths = ["tests"]
+
+[tool.mutmut]
+paths_to_mutate = "src/lmtrust/"
+tests_dir = "tests/"

@@ -1,0 +1,41 @@
+# LMTrust cache
+.lmtrust_cache/
+.lmtrust_demo_cache/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+
+# C# / .NET
+bin/
+obj/
+*.user
+*.suo
+
+# Rust / C++
+target/
+Cargo.lock.bak
+
+# Test & Coverage artifacts
+.pytest_cache/
+.hypothesis/
+.coverage
+coverage.xml
+htmlcov/
+
+# Reports (generated)
+reports/generated/
+reports/blind_spots/
+
+# IDE & OS
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

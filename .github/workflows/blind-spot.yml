@@ -1,0 +1,144 @@
+name: Blind Spot Tests
+
+on:
+  pull_request:
+    branches: [main, master]
+    paths:
+      - "**/*.py"
+
+jobs:
+  blind-spot:
+    runs-on: ubuntu-latest
+    # Only run if OPENAI_API_KEY is available (skip for forks without secrets)
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Full history for git diff
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install LMTrust
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[analyze]"
+
+      - name: Detect changed Python files
+        id: detect
+        run: |
+          # Get changed .py files (excluding tests, __init__, setup files)
+          CHANGED=$(git diff --name-only --diff-filter=ACM \
+            origin/${{ github.base_ref }}...HEAD \
+            -- '*.py' \
+            | grep -v '^tests/' \
+            | grep -v '__init__\.py$' \
+            | grep -v 'setup\.py$' \
+            | grep -v 'conftest\.py$' \
+            || true)
+
+          if [ -z "$CHANGED" ]; then
+            echo "changed=false" >> $GITHUB_OUTPUT
+            echo "No changed Python source files to analyze."
+          else
+            echo "changed=true" >> $GITHUB_OUTPUT
+            # Store as JSON array for next step
+            CHANGED_JSON=$(echo "$CHANGED" | jq -R . | jq -s .)
+            echo "files=$CHANGED_JSON" >> $GITHUB_OUTPUT
+            echo "Changed files: $CHANGED"
+          fi
+
+      - name: Run blind spot analysis (diff mode)
+        if: steps.detect.outputs.changed == 'true'
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          mkdir -p reports/blind_spots
+
+          FILES=$(echo '${{ steps.detect.outputs.files }}' | jq -r '.[]')
+
+          for file in $FILES; do
+            echo "::group::Analyzing $file"
+            python -m lmtrust.cli run "$file" \
+              --diff \
+              --base-ref origin/${{ github.base_ref }} \
+              --json-mode \
+              --output reports/blind_spots/ \
+              --report "reports/blind_spots/$(basename $file .py)_report.md" \
+              || echo "::warning::Blind spot analysis failed for $file"
+            echo "::endgroup::"
+          done
+
+      - name: Run batch mode (parallel, if multiple files)
+        if: steps.detect.outputs.changed == 'true'
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          FILES=$(echo '${{ steps.detect.outputs.files }}' | jq -r '.[]' | tr '\n' ' ')
+
+          # Only use batch if 2+ files
+          FILE_COUNT=$(echo '${{ steps.detect.outputs.files }}' | jq 'length')
+          if [ "$FILE_COUNT" -gt 1 ]; then
+            echo "::group::Batch parallel generation ($FILE_COUNT files)"
+            python -m lmtrust.cli batch $FILES \
+              --json-mode \
+              --output reports/blind_spots/ \
+              --merge \
+              --max-workers 4 \
+              || echo "::warning::Batch generation failed"
+            echo "::endgroup::"
+          fi
+
+      - name: Run generated blind-spot tests
+        if: steps.detect.outputs.changed == 'true'
+        run: |
+          # Run any generated tests — failures are expected (blind spots found!)
+          python -m pytest reports/blind_spots/ --tb=short -q -o python_files="test_blind_spots_*.py" || true
+
+      - name: Comment PR with blind spot summary
+        if: steps.detect.outputs.changed == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+
+            const reportDir = 'reports/blind_spots';
+            let summary = '## 🔍 Blind Spot Analysis Results\n\n';
+
+            try {
+              const files = fs.readdirSync(reportDir).filter(f => f.endsWith('_report.md'));
+              if (files.length === 0) {
+                summary += 'No blind spot reports generated.\n';
+              } else {
+                for (const file of files) {
+                  const content = fs.readFileSync(path.join(reportDir, file), 'utf8');
+                  summary += `<details>\n<summary>${file}</summary>\n\n${content}\n</details>\n\n`;
+                }
+              }
+            } catch (e) {
+              summary += 'No reports found.\n';
+            }
+
+            summary += '\n> Blind spot tests are **expected to fail** — that\'s how blind spots are found.';
+
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: summary,
+            });
+
+      - name: Upload blind spot artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blind-spots-${{ github.event.pull_request.number }}
+          path: reports/blind_spots/
+          retention-days: 14

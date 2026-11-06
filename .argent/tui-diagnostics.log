@@ -1,0 +1,21 @@
+t=1793971726 focus lost
+t=1793971759 alive tick=1724 busy=true msgs=37 mouse=None capture=true ask=false approval=false regions=13
+t=1793971815 focus gained
+t=1793971819 alive tick=3595 busy=true msgs=67 mouse=Some((98, 16)) capture=true ask=false approval=false regions=12
+t=1793971827 resize 179x52 mouse=Some((113, 0))
+t=1793971837 focus lost
+t=1793971879 alive tick=5706 busy=false msgs=92 mouse=None capture=true ask=false approval=false regions=5
+t=1793971880 focus gained
+t=1793971884 focus lost
+t=1793971887 focus gained
+t=1793971939 alive tick=6946 busy=false msgs=92 mouse=Some((91, 35)) capture=true ask=false approval=false regions=8
+t=1793971999 alive tick=7941 busy=false msgs=92 mouse=Some((112, 31)) capture=true ask=false approval=false regions=5
+t=1793972009 focus lost
+t=1793972028 focus gained
+t=1793972033 focus lost
+t=1793972059 alive tick=8971 busy=false msgs=92 mouse=None capture=true ask=false approval=false regions=5
+t=1793972087 focus gained
+t=1793972090 focus lost
+t=1793972107 focus gained
+t=1793972119 alive tick=9996 busy=false msgs=92 mouse=Some((102, 35)) capture=true ask=false approval=false regions=5
+t=1793972134 focus lost

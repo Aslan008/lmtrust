@@ -1,0 +1,754 @@
+{
+  "module": "templates (all 11 layers)",
+  "coverage": {
+    "covered_count": 19,
+    "total_cells": 110,
+    "coverage_pct": 17.3,
+    "marker_count": 47,
+    "inferred_count": 0,
+    "items": [
+      {
+        "name": "TestSmoke::test_function_callable",
+        "layer": "L0",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 24
+      },
+      {
+        "name": "TestSmoke::test_returns_number",
+        "layer": "L0",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 30
+      },
+      {
+        "name": "TestSmoke::test_no_crash_on_minimal_input",
+        "layer": "L0",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestSmoke",
+        "lineno": 36
+      },
+      {
+        "name": "TestContract::test_documented_examples",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 25
+      },
+      {
+        "name": "TestContract::test_return_type",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 32
+      },
+      {
+        "name": "TestContract::test_no_side_effects",
+        "layer": "L1",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestContract",
+        "lineno": 38
+      },
+      {
+        "name": "TestCoordinates::test_damage_applies_to_correct_enemy",
+        "layer": "L1",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestCoordinates",
+        "lineno": 50
+      },
+      {
+        "name": "TestEdgeCases::test_1_empty_zero",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 26
+      },
+      {
+        "name": "TestEdgeCases::test_2_single_unit",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 31
+      },
+      {
+        "name": "TestEdgeCases::test_3_min_value",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 37
+      },
+      {
+        "name": "TestEdgeCases::test_4_max_value",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 42
+      },
+      {
+        "name": "TestEdgeCases::test_5_out_of_bounds",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 48
+      },
+      {
+        "name": "TestEdgeCases::test_6_inclusion_exclusion",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 55
+      },
+      {
+        "name": "TestEdgeCases::test_7_special_values",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 64
+      },
+      {
+        "name": "TestEdgeCases::test_8_mixed_types",
+        "layer": "L2",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestEdgeCases",
+        "lineno": 75
+      },
+      {
+        "name": "TestProperties::test_damage_nonnegative",
+        "layer": "L3",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestProperties",
+        "lineno": 30
+      },
+      {
+        "name": "TestProperties::test_monotonic_armor",
+        "layer": "L3",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestProperties",
+        "lineno": 39
+      },
+      {
+        "name": "TestProperties::test_crit_never_reduces_damage",
+        "layer": "L3",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestProperties",
+        "lineno": 49
+      },
+      {
+        "name": "TestAdversarial::test_negative_armor_increases_damage",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 31
+      },
+      {
+        "name": "TestAdversarial::test_nan_crit_produces_nan",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 42
+      },
+      {
+        "name": "TestAdversarial::test_inf_base_produces_inf",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 53
+      },
+      {
+        "name": "TestAdversarial::test_negative_crit_produces_negative",
+        "layer": "L4",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestAdversarial",
+        "lineno": 64
+      },
+      {
+        "name": "TestFallback::test_fallback_activates_when_shield_down",
+        "layer": "L4b",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestFallback",
+        "lineno": 36
+      },
+      {
+        "name": "TestFallback::test_primary_used_when_shield_available",
+        "layer": "L4b",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestFallback",
+        "lineno": 43
+      },
+      {
+        "name": "TestFallback::test_transition_primary_to_fallback",
+        "layer": "L4b",
+        "direction": "D2",
+        "source": "marker",
+        "class_name": "TestFallback",
+        "lineno": 51
+      },
+      {
+        "name": "TestFallback::test_fallback_after_shield_depleted",
+        "layer": "L4b",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestFallback",
+        "lineno": 59
+      },
+      {
+        "name": "TestState::test_alive_after_creation",
+        "layer": "L5",
+        "direction": "D2",
+        "source": "marker",
+        "class_name": "TestState",
+        "lineno": 37
+      },
+      {
+        "name": "TestState::test_dead_after_kill",
+        "layer": "L5",
+        "direction": "D2",
+        "source": "marker",
+        "class_name": "TestState",
+        "lineno": 43
+      },
+      {
+        "name": "TestState::test_dead_not_healable",
+        "layer": "L5",
+        "direction": "D2",
+        "source": "marker",
+        "class_name": "TestState",
+        "lineno": 51
+      },
+      {
+        "name": "TestState::test_double_death",
+        "layer": "L5",
+        "direction": "D2",
+        "source": "marker",
+        "class_name": "TestState",
+        "lineno": 61
+      },
+      {
+        "name": "TestState::test_partial_damage_keeps_alive",
+        "layer": "L5",
+        "direction": "D2",
+        "source": "marker",
+        "class_name": "TestState",
+        "lineno": 70
+      },
+      {
+        "name": "TestIntegration::test_damage_calc_plus_enemy_hp",
+        "layer": "L6",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestIntegration",
+        "lineno": 43
+      },
+      {
+        "name": "TestIntegration::test_crit_kill_chain",
+        "layer": "L6",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestIntegration",
+        "lineno": 51
+      },
+      {
+        "name": "TestLayerConsistency::test_indexing_conversion",
+        "layer": "L6",
+        "direction": "D7",
+        "source": "marker",
+        "class_name": "TestLayerConsistency",
+        "lineno": 63
+      },
+      {
+        "name": "TestLayerConsistency::test_round_trip_conversion",
+        "layer": "L6",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestLayerConsistency",
+        "lineno": 70
+      },
+      {
+        "name": "TestCompositional::test_damage_after_failed_heal",
+        "layer": "L7",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestCompositional",
+        "lineno": 40
+      },
+      {
+        "name": "TestCompositional::test_shield_depleted_and_heal",
+        "layer": "L7",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestCompositional",
+        "lineno": 53
+      },
+      {
+        "name": "TestCompositional::test_damage_exceeding_shield_and_hp",
+        "layer": "L7",
+        "direction": "D4",
+        "source": "marker",
+        "class_name": "TestCompositional",
+        "lineno": 63
+      },
+      {
+        "name": "TestTemporal::test_heal_then_damage_vs_damage_then_heal",
+        "layer": "L8",
+        "direction": "D6",
+        "source": "marker",
+        "class_name": "TestTemporal",
+        "lineno": 29
+      },
+      {
+        "name": "TestTemporal::test_idempotent_zero_damage",
+        "layer": "L8",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestTemporal",
+        "lineno": 44
+      },
+      {
+        "name": "TestTemporal::test_repeated_heal_caps_at_max",
+        "layer": "L8",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestTemporal",
+        "lineno": 52
+      },
+      {
+        "name": "TestTemporal::test_damage_then_heal_to_full",
+        "layer": "L8",
+        "direction": "D6",
+        "source": "marker",
+        "class_name": "TestTemporal",
+        "lineno": 61
+      },
+      {
+        "name": "TestNegativeSpace::test_no_negative_hp",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 41
+      },
+      {
+        "name": "TestNegativeSpace::test_no_overheal",
+        "layer": "L9",
+        "direction": "D3",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 48
+      },
+      {
+        "name": "TestNegativeSpace::test_no_silent_overflow",
+        "layer": "L9",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 55
+      },
+      {
+        "name": "TestNegativeSpace::test_no_silent_nan_propagation",
+        "layer": "L9",
+        "direction": "D1",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 62
+      },
+      {
+        "name": "TestNegativeSpace::test_result_always_finite",
+        "layer": "L9",
+        "direction": "D10",
+        "source": "marker",
+        "class_name": "TestNegativeSpace",
+        "lineno": 77
+      }
+    ],
+    "uncovered": [
+      {
+        "layer": "L0",
+        "direction": "D2"
+      },
+      {
+        "layer": "L0",
+        "direction": "D3"
+      },
+      {
+        "layer": "L0",
+        "direction": "D4"
+      },
+      {
+        "layer": "L0",
+        "direction": "D5"
+      },
+      {
+        "layer": "L0",
+        "direction": "D6"
+      },
+      {
+        "layer": "L0",
+        "direction": "D8"
+      },
+      {
+        "layer": "L0",
+        "direction": "D9"
+      },
+      {
+        "layer": "L0",
+        "direction": "D10"
+      },
+      {
+        "layer": "L1",
+        "direction": "D1"
+      },
+      {
+        "layer": "L1",
+        "direction": "D2"
+      },
+      {
+        "layer": "L1",
+        "direction": "D3"
+      },
+      {
+        "layer": "L1",
+        "direction": "D4"
+      },
+      {
+        "layer": "L1",
+        "direction": "D5"
+      },
+      {
+        "layer": "L1",
+        "direction": "D6"
+      },
+      {
+        "layer": "L1",
+        "direction": "D8"
+      },
+      {
+        "layer": "L1",
+        "direction": "D9"
+      },
+      {
+        "layer": "L2",
+        "direction": "D2"
+      },
+      {
+        "layer": "L2",
+        "direction": "D3"
+      },
+      {
+        "layer": "L2",
+        "direction": "D4"
+      },
+      {
+        "layer": "L2",
+        "direction": "D5"
+      },
+      {
+        "layer": "L2",
+        "direction": "D6"
+      },
+      {
+        "layer": "L2",
+        "direction": "D7"
+      },
+      {
+        "layer": "L2",
+        "direction": "D8"
+      },
+      {
+        "layer": "L2",
+        "direction": "D9"
+      },
+      {
+        "layer": "L2",
+        "direction": "D10"
+      },
+      {
+        "layer": "L3",
+        "direction": "D1"
+      },
+      {
+        "layer": "L3",
+        "direction": "D2"
+      },
+      {
+        "layer": "L3",
+        "direction": "D3"
+      },
+      {
+        "layer": "L3",
+        "direction": "D4"
+      },
+      {
+        "layer": "L3",
+        "direction": "D5"
+      },
+      {
+        "layer": "L3",
+        "direction": "D6"
+      },
+      {
+        "layer": "L3",
+        "direction": "D7"
+      },
+      {
+        "layer": "L3",
+        "direction": "D8"
+      },
+      {
+        "layer": "L3",
+        "direction": "D9"
+      },
+      {
+        "layer": "L4",
+        "direction": "D2"
+      },
+      {
+        "layer": "L4",
+        "direction": "D3"
+      },
+      {
+        "layer": "L4",
+        "direction": "D4"
+      },
+      {
+        "layer": "L4",
+        "direction": "D5"
+      },
+      {
+        "layer": "L4",
+        "direction": "D6"
+      },
+      {
+        "layer": "L4",
+        "direction": "D7"
+      },
+      {
+        "layer": "L4",
+        "direction": "D8"
+      },
+      {
+        "layer": "L4",
+        "direction": "D9"
+      },
+      {
+        "layer": "L4",
+        "direction": "D10"
+      },
+      {
+        "layer": "L4b",
+        "direction": "D1"
+      },
+      {
+        "layer": "L4b",
+        "direction": "D3"
+      },
+      {
+        "layer": "L4b",
+        "direction": "D5"
+      },
+      {
+        "layer": "L4b",
+        "direction": "D6"
+      },
+      {
+        "layer": "L4b",
+        "direction": "D7"
+      },
+      {
+        "layer": "L4b",
+        "direction": "D8"
+      },
+      {
+        "layer": "L4b",
+        "direction": "D9"
+      },
+      {
+        "layer": "L4b",
+        "direction": "D10"
+      },
+      {
+        "layer": "L5",
+        "direction": "D1"
+      },
+      {
+        "layer": "L5",
+        "direction": "D3"
+      },
+      {
+        "layer": "L5",
+        "direction": "D4"
+      },
+      {
+        "layer": "L5",
+        "direction": "D5"
+      },
+      {
+        "layer": "L5",
+        "direction": "D6"
+      },
+      {
+        "layer": "L5",
+        "direction": "D7"
+      },
+      {
+        "layer": "L5",
+        "direction": "D8"
+      },
+      {
+        "layer": "L5",
+        "direction": "D9"
+      },
+      {
+        "layer": "L5",
+        "direction": "D10"
+      },
+      {
+        "layer": "L6",
+        "direction": "D1"
+      },
+      {
+        "layer": "L6",
+        "direction": "D2"
+      },
+      {
+        "layer": "L6",
+        "direction": "D4"
+      },
+      {
+        "layer": "L6",
+        "direction": "D5"
+      },
+      {
+        "layer": "L6",
+        "direction": "D6"
+      },
+      {
+        "layer": "L6",
+        "direction": "D8"
+      },
+      {
+        "layer": "L6",
+        "direction": "D9"
+      },
+      {
+        "layer": "L7",
+        "direction": "D1"
+      },
+      {
+        "layer": "L7",
+        "direction": "D2"
+      },
+      {
+        "layer": "L7",
+        "direction": "D3"
+      },
+      {
+        "layer": "L7",
+        "direction": "D5"
+      },
+      {
+        "layer": "L7",
+        "direction": "D6"
+      },
+      {
+        "layer": "L7",
+        "direction": "D7"
+      },
+      {
+        "layer": "L7",
+        "direction": "D8"
+      },
+      {
+        "layer": "L7",
+        "direction": "D9"
+      },
+      {
+        "layer": "L7",
+        "direction": "D10"
+      },
+      {
+        "layer": "L8",
+        "direction": "D1"
+      },
+      {
+        "layer": "L8",
+        "direction": "D2"
+      },
+      {
+        "layer": "L8",
+        "direction": "D3"
+      },
+      {
+        "layer": "L8",
+        "direction": "D4"
+      },
+      {
+        "layer": "L8",
+        "direction": "D5"
+      },
+      {
+        "layer": "L8",
+        "direction": "D7"
+      },
+      {
+        "layer": "L8",
+        "direction": "D8"
+      },
+      {
+        "layer": "L8",
+        "direction": "D9"
+      },
+      {
+        "layer": "L9",
+        "direction": "D2"
+      },
+      {
+        "layer": "L9",
+        "direction": "D4"
+      },
+      {
+        "layer": "L9",
+        "direction": "D5"
+      },
+      {
+        "layer": "L9",
+        "direction": "D6"
+      },
+      {
+        "layer": "L9",
+        "direction": "D7"
+      },
+      {
+        "layer": "L9",
+        "direction": "D8"
+      },
+      {
+        "layer": "L9",
+        "direction": "D9"
+      }
+    ]
+  }
+}
