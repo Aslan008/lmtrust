@@ -589,7 +589,10 @@ class TestProveCommand:
         if not spec_path.exists():
             pytest.skip("examples/spec_combat_math.py not found")
 
-        result = runner.invoke(cli, ["prove", str(spec_path), "--threads", "4", "--bits", "32"])
+        result = runner.invoke(
+            cli,
+            ["prove", str(spec_path), "--threads", "4", "--bits", "32", "--trust-specs"],
+        )
         assert result.exit_code == 0
         assert "PROVEN (UNSAT): prove_bitshift_multiplication" in result.output
         assert "Formal Verification Success" in result.output

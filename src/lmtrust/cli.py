@@ -1259,7 +1259,15 @@ def review_cmd(
     type=int,
     help="Default bit-width for bit-vector variables (default: 32).",
 )
-def prove_cmd(target, threads, bits):
+@click.option(
+    "--trust-specs",
+    is_flag=True,
+    default=False,
+    envvar="LMTRUST_TRUST_SPECS",
+    help="Execute the spec files found in the target. Required, because prove "
+    "imports them — which is arbitrary code execution.",
+)
+def prove_cmd(target, threads, bits, trust_specs):
     """Formally verify invariants and code equivalence via CDCL SMT solver."""
     if not is_smt_available():
         click.secho(
@@ -1286,6 +1294,24 @@ def prove_cmd(target, threads, bits):
         click.echo("  Formal verification engine ready.")
         click.secho("  Note: No spec files (spec_*.py or verify_*.py) found for automated verification.", fg="yellow")
         return
+
+    # Verification works by importing the spec modules, so running this against
+    # a repository you have not reviewed would execute that repository's code.
+    # Safe by default: list what would run and stop.
+    if not trust_specs:
+        click.secho(
+            "Refusing to import spec files: `prove` executes the code it finds.",
+            fg="yellow", err=True,
+        )
+        click.echo("  Files that would have been executed:")
+        for file_p in files_to_verify:
+            click.echo(f"    {file_p}")
+        click.secho(
+            "  Re-run with --trust-specs (or LMTRUST_TRUST_SPECS=1) "
+            "if you trust this code.",
+            fg="yellow", err=True,
+        )
+        sys.exit(1)
 
     import importlib.util
     import inspect
