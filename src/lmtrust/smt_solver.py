@@ -10,12 +10,27 @@ from __future__ import annotations
 import os
 import sys
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 # ─── Solver Discovery & Import ────────────────────────────────────────────────
+
+
+# Solver contexts are created per query. Left to the garbage collector, z3's
+# deallocator can fault on Windows ("access violation reading 0x1" inside
+# Z3_del_context) while the suite is still running, taking every following test
+# in the module down with it — observed once as 19 spurious failures. Holding a
+# bounded set of recent contexts keeps them alive until they can be destroyed
+# safely, without leaking one per query in a long-running process.
+_LIVE_CONTEXTS: deque[Any] = deque(maxlen=32)
+
+
+def _retain_context(ctx: Any) -> None:
+    """Keep *ctx* alive beyond the call that created it (see _LIVE_CONTEXTS)."""
+    _LIVE_CONTEXTS.append(ctx)
 
 
 def _is_valid_cdcl_smt(mod: Any) -> bool:
@@ -173,6 +188,7 @@ class SMTVerificationEngine:
 
         try:
             ctx = smt.SMTContext()
+            _retain_context(ctx)
             solver = smt.Solver(ctx=ctx, threads=self.threads)
 
             assertions = build_fn(ctx, smt)

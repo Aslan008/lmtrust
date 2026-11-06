@@ -1,0 +1,142 @@
+"""test_bugsinpy_eval.py — the instrument must be right before the verdict is read.
+
+A measurement that reports 0% for everything is only believable if the parser
+that defines "the bug is on this line" is demonstrably correct. These tests pin
+the patch parser against a hand-verified diff.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "benchmarks" / "bugsinpy_eval.py"
+
+pytestmark = pytest.mark.skipif(
+    not SCRIPT.exists(), reason="bugsinpy_eval.py is not present"
+)
+
+
+def _load():
+    name = "bugsinpy_eval_under_test"
+    spec = importlib.util.spec_from_file_location(name, SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    # `@dataclass` resolves annotations through sys.modules[cls.__module__], so
+    # the module has to be registered before it is executed.
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture(scope="module")
+def mod():
+    return _load()
+
+
+# The real shape of a BugsInPy patch, trimmed to what matters.
+SAMPLE = """\
+diff --git a/pkg/a.py b/pkg/a.py
+index 1111111..2222222 100644
+--- a/pkg/a.py
++++ b/pkg/a.py
+@@ -8,6 +8,7 @@ import sys
+ import os
+
+ VALUE = 1
++EXTRA = 2
+
+ def f():
+     return VALUE
+diff --git a/pkg/b.py b/pkg/b.py
+index 3333333..4444444 100644
+--- a/pkg/b.py
++++ b/pkg/b.py
+@@ -84,7 +86,7 @@ def get_source():
+     # comment
+     # another comment
+     if isinstance(source[0], bytes):
+-        encoding = 'ascii'
++        encoding = 'utf-8'
+     for line in source[:2]:
+         pass
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -1,2 +1,2 @@
+-old
++new
+"""
+
+
+def test_removed_lines_are_marked_as_touched(mod):
+    touched = mod.parse_patch(SAMPLE)
+    # `encoding = 'ascii'` sits on old line 87: hunk starts at 84, two comment
+    # lines and the isinstance line precede it.
+    assert 87 in touched["pkg/b.py"]
+
+
+def test_context_lines_are_not_marked_as_touched(mod):
+    touched = mod.parse_patch(SAMPLE)
+    assert 84 not in touched["pkg/b.py"], "a context line is not the fix"
+    assert 85 not in touched["pkg/b.py"]
+
+
+def test_insertion_point_is_marked_when_the_hunk_only_adds(mod):
+    touched = mod.parse_patch(SAMPLE)
+    # `+EXTRA = 2` only adds; the position it lands at must still be reported.
+    assert 8 in touched["pkg/a.py"]
+
+
+def test_every_patched_file_is_present(mod):
+    touched = mod.parse_patch(SAMPLE)
+    assert set(touched) == {"pkg/a.py", "pkg/b.py", "README.md"}
+
+
+def test_parse_info_reads_quoted_values(mod):
+    info = mod.parse_info(
+        'python_version="3.8.1"\n'
+        'buggy_commit_id="e21a31162f4c54be693d8ca8260e42393b39abd3"\n'
+        'fixed_commit_id="56f22f8ffe1c6b2be4d2cf3ad1987fdb66113da2"\n'
+    )
+    assert info["buggy_commit_id"] == "e21a31162f4c54be693d8ca8260e42393b39abd3"
+    assert info["python_version"] == "3.8.1"
+
+
+def test_empty_patch_yields_no_files(mod):
+    assert mod.parse_patch("") == {}
+
+
+def test_bug_result_serialises(mod):
+    result = mod.BugResult(project="p", bug_id="1", exact_hits=1)
+    payload = result.to_dict()
+    assert payload["localised"] is True
+    assert payload["project"] == "p"
+
+
+def test_a_finding_on_the_touched_line_counts_as_localised(mod, tmp_path):
+    """End-to-end on a synthetic bug: the hit path must actually work.
+
+    Without this, a 0% result could just mean the comparison never fires.
+    """
+    # The fix replaces the mutable default on line 1, which is exactly where the
+    # rule reports the defect — so this pair must produce a hit.
+    patch = (
+        "diff --git a/mod.py b/mod.py\n"
+        "--- a/mod.py\n"
+        "+++ b/mod.py\n"
+        "@@ -1,2 +1,2 @@\n"
+        "-def f(x=[]):\n"
+        "+def f(x=None):\n"
+        "     return x\n"
+    )
+    touched = mod.parse_patch(patch)
+    assert touched["mod.py"] == {1}
+
+    source = "def f(x=[]):\n    return x\n"
+    findings = mod.heuristic_audit(source, "mod.py")
+    lines = {f.line for f in findings}
+    assert lines & touched["mod.py"], "the mutable-default finding must hit line 1"

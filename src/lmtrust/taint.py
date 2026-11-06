@@ -19,6 +19,7 @@ claiming dataflow analysis it does not do.
 from __future__ import annotations
 
 import ast
+import warnings
 
 from lmtrust.analyze import DiagnosticFinding, DiagnosticKind
 
@@ -401,7 +402,9 @@ def taint_audit(source: str, filename: str = "<unknown>") -> list[DiagnosticFind
     if not source.strip():
         return []
     try:
-        tree = ast.parse(source, filename=filename)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            tree = ast.parse(source, filename=filename)
     except SyntaxError:
         return []
     return _TaintAnalyser().visit(tree)

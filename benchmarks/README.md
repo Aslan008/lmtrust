@@ -27,6 +27,42 @@ python benchmarks/run_benchmark.py --scan src/lmtrust    # noise on real code
 The exit code is non-zero when a gate is violated, so it runs in CI and in the
 test suite (`tests/test_benchmark_corpus.py`).
 
+## Real bugs: does it point at the defect?
+
+`bugsinpy_eval.py` takes BugsInPy — real, already-fixed bugs from real projects —
+and for each one fetches the file **as it was before the fix**, audits it, and
+asks whether any finding lands on a line the fix touched.
+
+```bash
+python benchmarks/bugsinpy_eval.py --projects PySnooper httpie luigi black sanic scrapy
+```
+
+| measure | result |
+|---|---|
+| bugs evaluated | 53 (7 projects, no skipped bugs) |
+| localised exactly | **0** |
+| localised within 3 lines | 2 |
+| findings on the buggy files | 114 |
+| findings on a line the fix touched | **0** |
+| localization rate | **0.0 %** |
+
+This is the decisive result, and it is negative. The offline heuristics do not
+find real bugs. They detect a fixed set of shapes — mutable defaults, swallowed
+exceptions, `os.system`, taint into a sink — while actual defects in these
+projects are logic errors in loops, conditions and edge cases that no pattern
+matches.
+
+The measurement itself is verified, not trusted: `tests/test_bugsinpy_eval.py`
+pins the patch parser against a hand-checked diff and includes an end-to-end case
+where a finding **must** land on the fixed line, so a 0 % cannot be produced by a
+comparison that never fires.
+
+What this means: treat `audit --offline` as a linter, not a bug finder. Its value
+is that it is instant, free and has no false-positive problem on real code
+(1.95 per KLOC, 2 HIGH in 219k lines — see below). The modes that could find real
+defects are the semantic ones: `analyze`, `generate` and the mutation-guided loop
+in `feedback.py`, and none of those is measured here because they need a model.
+
 ## Noise on code the rules were not written against
 
 The corpus above cannot tell you whether the rules are usable on ordinary,
@@ -103,16 +139,16 @@ The honest signals are the two secondary ones:
 
 Not more rules, but an independent corpus:
 
-1. Run against real bug datasets (Defects4J, BugsInPy) and report how many known
-   defects are found **before** the fix. Not done yet: `soarsmu/BugsInPy` is
-   reachable and its per-bug `bug_patch.txt` gives the ground-truth line range,
-   but the run was not completed.
+1. ~~Run against a real bug dataset and report how many known defects are found
+   before the fix.~~ Done, and the answer is none — see "Real bugs" above. The
+   remaining question is the same measurement for the semantic modes
+   (`analyze`, `generate`, `feedback`), which needs a model and a budget.
 2. ~~Report the false-positive rate on a large codebase the rules were not
    written against.~~ Done — see "Noise on code the rules were not written
    against" above.
 3. Compare against baselines (mutation testing, coverage-guided fuzzing,
    hypothesis) on the same defects.
 
-Until item 1 exists, treat precision/recall here as "the rules do what they
-claim" and the noise rate as "they will not drown you". Neither is evidence that
-the tool finds real bugs.
+The three numbers together say what the offline audit is: precise on what it
+does claim, quiet on real code, and blind to real bugs. It is a linter. Do not
+read its clean output as "no defects".

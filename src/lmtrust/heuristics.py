@@ -16,6 +16,7 @@ import ast
 import io
 import re
 import tokenize
+import warnings
 
 from lmtrust.analyze import DiagnosticFinding, DiagnosticKind
 
@@ -593,7 +594,12 @@ def heuristic_audit(
 
     if is_python:
         try:
-            tree = ast.parse(source, filename=filename)
+            # Parsing third-party code surfaces its own SyntaxWarnings (invalid
+            # escape sequences in regexes). Analysing a file must not spray the
+            # user's terminal with warnings about a file we only read.
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", SyntaxWarning)
+                tree = ast.parse(source, filename=filename)
         except SyntaxError as exc:
             return [
                 _mk(

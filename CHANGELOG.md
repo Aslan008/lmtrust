@@ -32,6 +32,15 @@ This version is not on PyPI yet; `pip install lmtrust` currently resolves to
   were never written against (installed third-party packages, or any directory).
   Vendored trees are skipped, and findings are reported by severity — the HIGH
   count is the number that matters, not the total.
+- **`benchmarks/bugsinpy_eval.py`** measures the offline heuristics against real,
+  already-fixed bugs from BugsInPy: for each bug it audits the file as it was
+  *before* the fix and asks whether a finding lands on a line the fix touched.
+  The answer over 53 bugs in 7 projects is **0 localised** (2 within 3 lines,
+  114 findings, none on a fixed line). The offline audit is a linter, not a bug
+  finder, and the benchmarks now say so with numbers.
+- **`tests/test_bugsinpy_eval.py`** pins the patch parser that produces that
+  verdict, including an end-to-end case where a finding must land on the fixed
+  line — so a 0 % cannot come from a comparison that never fires.
 - **`lmtrust measure`** reports line coverage *and* mutation score together and
   diagnoses the gap between them ("coverage without assertions"). A single axis
   hides half of the tool's own weakness.
