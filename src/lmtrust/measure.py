@@ -641,6 +641,10 @@ def measure_quality(
         timeout: Per-subprocess timeout in seconds.
     """
     src = Path(source_path)
+    if src.is_dir():
+        # Reading a directory raises IsADirectoryError, which the guard below
+        # swallowed — the report then said "0 lines" instead of failing loudly.
+        raise ValueError(f"{src} is a directory; pass a file or use measure_many()")
     report = QualityReport(source_file=str(src))
 
     if src.exists():
@@ -659,6 +663,133 @@ def measure_quality(
         report.mutation = runner(src, tests_dir)
 
     return report
+
+
+def expand_sources(source_path: str | Path) -> list[Path]:
+    """Expand a file or directory into the Python files worth measuring."""
+    path = Path(source_path)
+    if not path.is_dir():
+        return [path]
+    return sorted(
+        f
+        for f in path.rglob("*.py")
+        if "__pycache__" not in f.parts and not f.name.startswith(".")
+    )
+
+
+def measure_many(
+    source_path: str | Path,
+    test_paths: list[str | Path],
+    tests_dir: str | Path = "tests/",
+    with_mutations: bool = False,
+    mutation_runner=None,
+    timeout: int = 180,
+) -> list[QualityReport]:
+    """Measure a file, or every ``.py`` file under a directory.
+
+    ``audit`` and ``gate`` accept a directory; ``measure`` did not, so
+    ``measure src/mypkg`` silently reported "0 lines" and no measurement.
+
+    Coverage runs **once** for the whole set: ``measure_quality`` shells out per
+    file, which re-runs the entire test suite for each one (33 files x 50s of
+    tests is half an hour). Mutation testing stays per file, because a mutant can
+    only be applied to one module at a time.
+    """
+    paths = expand_sources(source_path)
+    if not paths:
+        return []
+
+    root = Path(source_path)
+    project_root = root if root.is_dir() else root.parent
+    coverage_by_file = measure_project_coverage(project_root, test_paths, timeout=timeout)
+
+    reports: list[QualityReport] = []
+    for path in paths:
+        report = QualityReport(source_file=str(path))
+        try:
+            size = source_size(path.read_text(encoding="utf-8-sig"))
+        except (OSError, UnicodeDecodeError):
+            size = {"lines": 0, "functions": 0, "classes": 0}
+        report.lines = size["lines"]
+        report.functions = size["functions"]
+        report.classes = size["classes"]
+
+        coverage = _lookup_coverage(coverage_by_file, path)
+        if coverage is None:
+            coverage = CoverageResult(
+                source_file=str(path),
+                ok=False,
+                error="the source file was never imported by the tests",
+            )
+        report.coverage = coverage
+
+        if with_mutations:
+            runner = mutation_runner or measure_mutations
+            report.mutation = runner(path, tests_dir)
+
+        reports.append(report)
+    return reports
+
+
+def _lookup_coverage(reported: dict[str, CoverageResult], path: Path) -> CoverageResult | None:
+    """Find *path* in a project-wide coverage report, by absolute or bare name."""
+    try:
+        exact = reported.get(str(path.resolve()))
+    except OSError:  # pragma: no cover - unresolvable path
+        exact = None
+    if exact is not None:
+        return exact
+    for resolved, result in reported.items():
+        if Path(resolved).name == path.name:
+            return result
+    return None
+
+
+def aggregate(reports: list[QualityReport]) -> dict:
+    """Totals across many reports, weighted by statements and mutants."""
+    statements = sum(
+        r.coverage.num_statements for r in reports if r.coverage and r.coverage.ok
+    )
+    covered = sum(r.coverage.covered_lines for r in reports if r.coverage and r.coverage.ok)
+    killed = sum(r.mutation.killed for r in reports if r.mutation and r.mutation.ok)
+    mutants = sum(r.mutation.total for r in reports if r.mutation and r.mutation.ok)
+    measured = sum(1 for r in reports if r.coverage and r.coverage.ok)
+    return {
+        "files": len(reports),
+        "files_with_coverage": measured,
+        "statements": statements,
+        "covered_lines": covered,
+        "coverage_percent": round(covered / statements * 100, 2) if statements else None,
+        "mutants": mutants,
+        "killed": killed,
+        "kill_score": round(killed / mutants, 4) if mutants else None,
+    }
+
+
+def format_aggregate_report(reports: list[QualityReport]) -> str:
+    """Terminal summary for a directory measurement."""
+    totals = aggregate(reports)
+    coverage = (
+        f"{totals['coverage_percent']:.1f}% ({totals['covered_lines']}/"
+        f"{totals['statements']} statements)"
+        if totals["coverage_percent"] is not None
+        else "not measured"
+    )
+    mutation = (
+        f"{totals['kill_score'] * 100:.1f}% ({totals['killed']}/{totals['mutants']} mutants killed)"
+        if totals["kill_score"] is not None
+        else "not measured"
+    )
+    return "\n".join(
+        [
+            "══════════════════════════════════════════════════════════════════════════════",
+            f"  LMTrust quality measurement — {totals['files']} file(s)",
+            "══════════════════════════════════════════════════════════════════════════════",
+            "",
+            f"  Coverage : {coverage}",
+            f"  Mutation : {mutation}",
+        ]
+    )
 
 
 def format_quality_report(report: QualityReport) -> str:

@@ -215,3 +215,59 @@ def test_max_mutants_caps_the_run(project):
     src, tests = project
     report = run_mutations(src, [tests], timeout=120, max_mutants=1)
     assert report.total == 1
+
+
+# ── stale bytecode ─────────────────────────────────────────────────────────
+
+
+def _precompiled_project(tmp_path, iterations: int = 3):
+    """A module where two mutants of the SAME length are applied back to back.
+
+    Python validates a .pyc by source size plus mtime in whole seconds, so a
+    same-length rewrite within one second used to make the interpreter run the
+    previous mutant. The effect was a mutant in the untested `mul()` reported as
+    killed because cached bytecode still carried the `add()` mutation.
+    """
+    import py_compile
+
+    src = tmp_path / "calc.py"
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    src.write_text(
+        "def add(a, b):\n    return a + b\n\ndef mul(a, b):\n    return a * b\n",
+        encoding="utf-8",
+    )
+    (tests / "test_calc.py").write_text(
+        "import sys\n"
+        "from pathlib import Path\n"
+        "sys.path.insert(0, str(Path(__file__).parent.parent))\n"
+        "from calc import add\n"
+        "\n"
+        "def test_add():\n    assert add(1, 2) == 3\n",
+        encoding="utf-8",
+    )
+    # Simulate a real project: a warm __pycache__ next to the module.
+    py_compile.compile(str(src), doraise=True)
+    return src, tests
+
+
+def test_same_length_mutants_are_not_confused_by_cached_bytecode(tmp_path):
+    src, tests = _precompiled_project(tmp_path)
+    for attempt in range(3):
+        report = run_mutations(src, [tests], timeout=120)
+        assert report.ok, report.error
+        assert report.total == 4, f"attempt {attempt}: unexpected mutant count"
+        # Only add() is tested, so exactly the two add() mutants must die.
+        assert report.killed == 2, (
+            f"attempt {attempt}: stale bytecode made untested mutants look killed "
+            f"(killed={report.killed}, survived={report.survived})"
+        )
+        assert report.survived == 2, f"attempt {attempt}"
+
+
+def test_mutation_run_leaves_no_bytecode_built_from_a_mutant(tmp_path):
+    src, tests = _precompiled_project(tmp_path)
+    run_mutations(src, [tests], timeout=120)
+    cache = src.parent / "__pycache__"
+    stale = list(cache.glob(f"{src.stem}.*.pyc")) if cache.is_dir() else []
+    assert stale == [], f"bytecode survived the run: {stale}"

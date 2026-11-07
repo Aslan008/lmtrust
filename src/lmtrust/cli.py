@@ -34,7 +34,13 @@ from lmtrust.diff import (
     get_changed_functions,
 )
 from lmtrust.heal import heal_file
-from lmtrust.measure import format_quality_report, measure_quality, run_gate
+from lmtrust.measure import (
+    aggregate,
+    format_aggregate_report,
+    format_quality_report,
+    measure_many,
+    run_gate,
+)
 from lmtrust.polish import (
     format_polish_diff,
     format_polish_terminal,
@@ -1480,7 +1486,7 @@ def measure_cmd(source, test_paths, tests_dir, with_mutations, report_format, ou
     Both axes are reported on purpose: coverage without a mutation score hides
     weak assertions, and a mutation score without coverage hides untouched code.
     """
-    report = measure_quality(
+    reports = measure_many(
         source,
         list(test_paths),
         tests_dir=tests_dir,
@@ -1491,11 +1497,22 @@ def measure_cmd(source, test_paths, tests_dir, with_mutations, report_format, ou
     if fmt == "json":
         import json
 
-        content = json.dumps(report.to_dict(), indent=2, ensure_ascii=False)
+        payload = (
+            reports[0].to_dict()
+            if len(reports) == 1
+            else {
+                "aggregate": aggregate(reports),
+                "files": [r.to_dict() for r in reports],
+            }
+        )
+        content = json.dumps(payload, indent=2, ensure_ascii=False)
     elif fmt == "markdown":
-        content = report.to_markdown()
+        content = "\n\n".join(r.to_markdown() for r in reports)
+    elif len(reports) == 1:
+        content = format_quality_report(reports[0])
     else:
-        content = format_quality_report(report)
+        content = "\n\n".join(format_quality_report(r) for r in reports)
+        content += "\n\n" + format_aggregate_report(reports)
 
     if output:
         out_path = Path(output)

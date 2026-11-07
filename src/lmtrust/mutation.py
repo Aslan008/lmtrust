@@ -25,6 +25,7 @@ differently.
 from __future__ import annotations
 
 import ast
+import os
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -253,8 +254,30 @@ def generate_mutants(source: str, filename: str = "<module>") -> list[Mutation]:
     return mutants
 
 
+def _clear_bytecode(module_path: Path) -> None:
+    """Delete cached bytecode for *module_path*.
+
+    Python validates a ``.pyc`` by source size and mtime in whole seconds. Two
+    mutants of equal length written within the same second therefore look like
+    "nothing changed", and the interpreter runs the *previous* mutant's bytecode.
+    The observed effect was a mutant in an untested function being reported as
+    killed because the cached module still carried an earlier mutation.
+    """
+    cache = module_path.parent / "__pycache__"
+    if not cache.is_dir():
+        return
+    for pyc in cache.glob(f"{module_path.stem}.*.pyc"):
+        try:
+            pyc.unlink()
+        except OSError:  # pragma: no cover - read-only cache
+            pass
+
+
 def _run(cmd: list[str], cwd: Path, timeout: int) -> tuple[int | None, str]:
     """Run *cmd*; return (exit code or None on timeout, combined output)."""
+    # PYTHONDONTWRITEBYTECODE stops the run from creating the very cache that
+    # makes the next mutant invisible.
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
     try:
         completed = subprocess.run(
             cmd,
@@ -263,6 +286,7 @@ def _run(cmd: list[str], cwd: Path, timeout: int) -> tuple[int | None, str]:
             text=True,
             timeout=timeout,
             check=False,
+            env=env,
         )
     except subprocess.TimeoutExpired:
         return None, "timeout"
@@ -307,7 +331,9 @@ def run_mutations(
     workdir = path.parent
     pytest_cmd = [sys.executable, "-m", "pytest", *tests, "-q", "-x", "-p", "no:cacheprovider"]
 
-    # Baseline: a red suite makes every mutant look killed.
+    # Baseline: a red suite makes every mutant look killed. Clear any stale
+    # bytecode first, or the baseline itself may run a previous build.
+    _clear_bytecode(path)
     code, output = _run(pytest_cmd, workdir, timeout)
     if code is None:
         report.ok = False
@@ -333,6 +359,7 @@ def run_mutations(
             if mutated_source is None:
                 continue
             path.write_text(mutated_source, encoding="utf-8")
+            _clear_bytecode(path)
             code, _output = _run(pytest_cmd, workdir, timeout)
             if code is None:
                 report.timeout += 1
@@ -343,8 +370,10 @@ def run_mutations(
                 report.killed += 1
             path.write_bytes(original_bytes)
     finally:
-        # Unconditional: never leave a mutated file behind.
+        # Unconditional: never leave a mutated file behind, nor bytecode built
+        # from a mutant.
         path.write_bytes(original_bytes)
+        _clear_bytecode(path)
 
     return report
 
