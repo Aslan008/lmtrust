@@ -21,7 +21,7 @@ anything here.
 | `prove` — bounded bit-vector SMT | works, with the limits below |
 | `analyze` — LLM extracts assumptions, localized against real bug fixes | **0 of 53** BugsInPy bugs, no better than picking lines at random |
 | `generate` — LLM writes blind-spot tests | **1 test in 29** fails on buggy code and passes on fixed |
-| `generate --expectations` — mines docstrings and existing tests as the source of truth | implemented, **not yet measured**; the hypothesis it tests is that the model lacks a correct expectation, not an assertion |
+| `generate --expectations` — mines docstrings and existing tests as the source of truth | **measured, not supported**: found **6 of 14** defects the suite misses, against **9 of 14** without it; all 3 disagreements favoured the plain prompt (McNemar p=0.25, n=14 — too small to call it harmful, large enough to stop claiming it helps). Method and data: [`benchmarks/expectations_measurement.md`](benchmarks/expectations_measurement.md) |
 
 **Use it for:** finding modules whose tests run code without asserting anything;
 gating a pipeline on coverage and mutation; a free quiet pre-commit lint that
@@ -239,8 +239,9 @@ lmtrust verify <module> [--tests-dir tests/] [--kill-threshold 0.5]
 lmtrust measure <source.py> --tests tests/test_source.py [--mutations] \
                 [--format text|markdown|json] [-o report.md]
 
-# Generate: feeds the project's own docstrings and existing tests into the prompt,
-#   so the test asserts what the code promises instead of the model's guess.
+# Generate: feeds the project's own docstrings and existing tests into the prompt.
+#   Measured on 14 defects the suite misses this did NOT improve detection
+#   (6/14 against 9/14 without), so treat it as an experiment, not a default.
 lmtrust generate <source.py> --expectations tests/ [-t tests/test_source.py]
 
 # Gate: fail the build on thresholds. Exit 0 = pass, 1 = breach.

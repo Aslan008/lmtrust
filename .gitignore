@@ -44,3 +44,4 @@ benchmarks/report.json
 Thumbs.db
 # local package build output
 _bld/
+.bench/
