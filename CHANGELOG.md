@@ -41,6 +41,10 @@ This version is not on PyPI yet; `pip install lmtrust` currently resolves to
 - **`tests/test_bugsinpy_eval.py`** pins the patch parser that produces that
   verdict, including an end-to-end case where a finding must land on the fixed
   line — so a 0 % cannot come from a comparison that never fires.
+- **`lmtrust gate <path>`** fails a build on quality thresholds: minimum line
+  coverage, maximum HIGH-severity findings, minimum mutation score. Exit code is
+  0 or 1, so it drops straight into CI. Coverage over a directory runs the suite
+  once and reads every file from a single report, not once per file.
 - **`lmtrust measure`** reports line coverage *and* mutation score together and
   diagnoses the gap between them ("coverage without assertions"). A single axis
   hides half of the tool's own weakness.

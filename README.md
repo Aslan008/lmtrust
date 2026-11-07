@@ -2,7 +2,34 @@
 
 [Russian version below](#lmtrust--глубокое-тестирование-слепых-зон-русский)
 
-> A deep blind spot testing system — finds bugs invisible to ordinary tests: violation of implicit assumptions, compositional failures, negative space.
+> Measures where your tests execute code without checking it, fails CI on
+> coverage and mutation thresholds, and audits source offline for defects
+> provable from the syntax tree.
+
+## What this does, measured
+
+Every claim below has a number behind it in
+[`benchmarks/README.md`](benchmarks/README.md). Read that before relying on
+anything here.
+
+| Capability | Result |
+|---|---|
+| `measure` — coverage + mutation score with a diagnosis of the gap | works; found `cache.py` at 93% coverage but 25% mutation — "tests run the code, don't check it" |
+| `gate` — CI thresholds on coverage, mutation, HIGH findings | works; exit 1 on breach |
+| `audit --offline` — AST rules, no key, no cost | precision 1.000 / recall 1.000 on a 31-case corpus; **1.95 findings per KLOC** on 219k lines of third-party code, only **2** of them HIGH |
+| `verify` — mutation score | works |
+| `prove` — bounded bit-vector SMT | works, with the limits below |
+| `analyze` — LLM extracts assumptions, localized against real bug fixes | **0 of 53** BugsInPy bugs, no better than picking lines at random |
+| `generate` — LLM writes blind-spot tests | **1 test in 29** fails on buggy code and passes on fixed |
+
+**Use it for:** finding modules whose tests run code without asserting anything;
+gating a pipeline on coverage and mutation; a free quiet pre-commit lint that
+will not drown you in noise.
+
+**Do not use it as:** a bug finder. Measured against real, already-fixed bugs it
+finds almost nothing, and the LLM modes rarely produce a test that reveals a
+defect. Any claim that it "finds bugs ordinary tests miss" is unsupported by the
+benchmarks in this repository.
 
 ## Installation
 
@@ -34,7 +61,7 @@ up front instead of failing halfway:
 
 ### What `prove` guarantees, and what it does not
 
-Three things keep a `PROVEN (UNSAT)` line worth trusting:
+Four things keep a `PROVEN (UNSAT)` line worth trusting:
 
 1. **Defined semantics.** Bit-vectors are **unsigned**. Z3's own comparison
    operators are signed, which would make `0 <= v <= 255` an empty range and
@@ -210,6 +237,11 @@ lmtrust verify <module> [--tests-dir tests/] [--kill-threshold 0.5]
 #   assertions; a mutation score without coverage hides untouched code.
 lmtrust measure <source.py> --tests tests/test_source.py [--mutations] \
                 [--format text|markdown|json] [-o report.md]
+
+# Gate: fail the build on thresholds. Exit 0 = pass, 1 = breach.
+#   Every check is optional; only the ones you pass are enforced.
+lmtrust gate <path> --tests tests/ [--min-coverage 80] [--max-high 0] \
+                    [--min-mutation 60] [--json gate.json]
 
 # Audit: logic defects, inconsistencies, vulnerabilities (Mode B)
 #   With credentials: semantic LLM audit. Without: offline static heuristics.

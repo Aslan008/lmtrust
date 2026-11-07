@@ -42,3 +42,5 @@ benchmarks/report.json
 *.swo
 .DS_Store
 Thumbs.db
+# local package build output
+_bld/
