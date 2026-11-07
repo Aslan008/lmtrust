@@ -47,6 +47,12 @@ class TestOutcome:
 
     @property
     def label(self) -> str:
+        # An ERROR is not a failed assertion: the test could not run at all
+        # (fixture or import problem). Counting it as "fails on buggy" turns a
+        # broken environment into phantom ORACLEs — observed as 8 false oracles
+        # in the first version of this scorer.
+        if "error" in (self.buggy, self.fixed):
+            return "INCONCLUSIVE"
         if self.buggy == "fail" and self.fixed == "pass":
             return "ORACLE"
         if self.buggy == "pass" and self.fixed == "fail":
@@ -103,15 +109,24 @@ def _status_map(log_path: Path, names: list[str]) -> tuple[dict[str, str], str]:
     for match in _FAILED_RE.finditer(text):
         node = match.group(1)
         failed.add(node.rsplit("::", 1)[-1])
+    errored: set[str] = set()
     for match in _ERROR_RE.finditer(text):
         node = match.group(1)
-        failed.add(node.rsplit("::", 1)[-1])
+        errored.add(node.rsplit("::", 1)[-1])
 
     totals = {kind: int(count) for count, kind in _SUMMARY_RE.findall(text)}
     if not totals and "no tests ran" in text:
         return {}, "no tests collected"
 
-    return {name: ("fail" if name in failed else "pass") for name in names}, ""
+    status: dict[str, str] = {}
+    for name in names:
+        if name in errored:
+            status[name] = "error"
+        elif name in failed:
+            status[name] = "fail"
+        else:
+            status[name] = "pass"
+    return status, ""
 
 
 def score_arm(directory: Path, project: str, bug: str, arm: str) -> ArmResult:

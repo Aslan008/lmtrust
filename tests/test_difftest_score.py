@@ -85,6 +85,27 @@ def test_broken_when_it_fails_on_both(mod, tmp_path):
     assert labels["test_gamma"] == "BROKEN"
 
 
+def test_collection_error_is_not_counted_as_a_detection(mod, tmp_path):
+    """An ERROR means the test could not run, not that it caught the bug.
+
+    Found in the real run: PySnooper-1 arm B showed "3 failed, 6 errors" on the
+    buggy version and "1 failed, 8 passed" on the fixed one. Treating the six
+    errors as failures produced eight phantom ORACLEs.
+    """
+    arm_dir = _make_case(
+        tmp_path, "B",
+        "FAILED test_x.py::test_alpha\n"
+        "ERROR test_x.py::test_beta\n"
+        "1 failed, 1 error, 1 passed in 0.1s\n",
+        "3 passed in 0.1s\n",
+    )
+    result = mod.score_arm(arm_dir, "proj", "1", "B")
+    labels = {t.node_id.rsplit("::", 1)[-1]: t.label for t in result.tests}
+    assert labels["test_alpha"] == "ORACLE"
+    assert labels["test_beta"] == "INCONCLUSIVE"
+    assert result.counts["ORACLE"] == 1
+
+
 def test_class_scoped_node_ids_are_matched_by_function_name(mod, tmp_path):
     """pytest reports Class::test_name; the test file lists test_name."""
     arm_dir = _make_case(
