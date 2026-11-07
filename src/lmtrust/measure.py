@@ -683,9 +683,24 @@ def measure_quality(
 
     if with_mutations:
         runner = mutation_runner or measure_mutations
-        report.mutation = runner(src, tests_dir)
+        report.mutation = runner(src, mutation_tests(test_paths, tests_dir))
 
     return report
+
+
+def mutation_tests(
+    test_paths: list[str | Path] | None, tests_dir: str | Path
+) -> list[str] | str:
+    """Which tests the mutation runner should use.
+
+    `--tests-dir` is a default for callers that did not name their tests;
+    `-T/--tests` is the real answer and wins when present. Ignoring it ran the
+    whole suite for every mutant — minutes per file — and, worse, `gate
+    --min-mutation` measured nothing at all.
+    """
+    if test_paths:
+        return [str(path) for path in test_paths]
+    return str(tests_dir)
 
 
 def expand_sources(source_path: str | Path) -> list[Path]:
@@ -748,7 +763,9 @@ def measure_many(
 
         if with_mutations:
             runner = mutation_runner or measure_mutations
-            report.mutation = runner(path, tests_dir)
+            # The tests the caller named, not the --tests-dir default: `-T` is what
+            # says which suite exercises this module.
+            report.mutation = runner(path, mutation_tests(test_paths, tests_dir))
 
         reports.append(report)
     return reports

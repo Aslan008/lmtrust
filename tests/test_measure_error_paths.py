@@ -460,6 +460,23 @@ def test_gate_records_mutation_above_threshold(tmp_path):
     assert result.measured[0]["mutation"] == 90.0
 
 
+def test_mutation_tests_prefers_the_named_test_paths():
+    """`-T` is the real answer; `--tests-dir` is only a default."""
+    from lmtrust.measure import mutation_tests
+
+    assert mutation_tests(["tests/unit", "tests/integration"], "tests/") == [
+        "tests/unit",
+        "tests/integration",
+    ]
+
+
+def test_mutation_tests_falls_back_to_the_tests_dir():
+    from lmtrust.measure import mutation_tests
+
+    assert mutation_tests([], "tests/") == "tests/"
+    assert mutation_tests(None, "tests/") == "tests/"
+
+
 def test_gate_passes_the_requested_tests_to_the_mutation_runner(tmp_path):
     """Regression: gate used the module's own directory as the test path.
 
