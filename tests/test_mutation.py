@@ -62,6 +62,35 @@ def test_constants_are_mutated():
     assert all(m.mutated != m.original for m in numbers)
 
 
+def test_docstrings_are_not_mutated():
+    """No behaviour depends on a docstring, so such a mutant cannot be caught.
+
+    Reported survivors that a test could never kill are noise: on lmtrust's own
+    polish.py, 48 of 61 "surviving mutants" were string constants, mostly
+    docstrings.
+    """
+    source = '''"""Module docstring."""
+
+
+def f(a):
+    """Function docstring."""
+    return a + 1
+'''
+    mutants = generate_mutants(source, "m.py")
+    originals = [m.original for m in mutants]
+    assert not any("docstring" in text for text in originals), originals
+    # Real code is still mutated.
+    assert any(m.operator.startswith("binop") for m in mutants)
+
+
+def test_a_real_string_constant_is_still_mutated():
+    source = 'def f():\n    """Doc."""\n    return "markdown"\n'
+    mutants = generate_mutants(source, "m.py")
+    strings = [m for m in mutants if "constant string" in m.operator]
+    assert len(strings) == 1
+    assert strings[0].original == repr("markdown")
+
+
 def test_a_bom_does_not_produce_zero_mutants():
     """Windows editors write BOMs; ast.parse rejects them and silently found 0."""
     assert generate_mutants("\ufeff" + SOURCE, "m.py")

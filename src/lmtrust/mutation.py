@@ -172,6 +172,24 @@ def generate_mutants(source: str, filename: str = "<module>") -> list[Mutation]:
     except SyntaxError:
         return []
 
+    # Docstrings are string constants, but no behaviour depends on them, so a
+    # mutated docstring can never be caught by a test. Emitting them produced
+    # "survivors" that were not defects: on lmtrust/polish.py, 48 of 61 reported
+    # survivors were string constants, most of them docstrings.
+    docstring_ids: set[int] = set()
+    for holder in ast.walk(tree):
+        if isinstance(
+            holder, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+        ):
+            body = getattr(holder, "body", [])
+            if (
+                body
+                and isinstance(body[0], ast.Expr)
+                and isinstance(body[0].value, ast.Constant)
+                and isinstance(body[0].value.value, str)
+            ):
+                docstring_ids.add(id(body[0].value))
+
     mutants: list[Mutation] = []
     counter = 0
 
@@ -239,6 +257,8 @@ def generate_mutants(source: str, filename: str = "<module>") -> list[Mutation]:
             )
 
         elif isinstance(node, ast.Constant):
+            if id(node) in docstring_ids:
+                continue
             value = node.value
             if isinstance(value, bool):
                 add(node, "constant bool", repr(value), repr(not value))
