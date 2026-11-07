@@ -395,9 +395,21 @@ mutmut, отчёты, scaffolding) — в фреймворке; семантик
 ### Установка
 
 ```bash
-pip install lmtrust                    # базовый пакет
+# Эта копия репозитория (0.7.0) — то, что описано ниже:
+cd <путь к репозиторию LMTrust>
+pip install -e .
+
+# PyPI отстаёт: `pip install lmtrust` даёт 0.5.2, где нет probe,
+# gate --min-mutation и мутационного фолбэка на Windows.
 pip install lmtrust[analyze]           # + openai для LLM-шагов
 pip install lmtrust[test]              # + pytest, hypothesis, mutmut
+```
+
+Проверка, что поднялась нужная версия:
+
+```bash
+lmtrust --version      # ожидается 0.7.x
+lmtrust probe --help   # probe есть только с 0.7.0
 ```
 
 ### Команды
