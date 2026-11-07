@@ -91,6 +91,7 @@ class CacheProvider:
                     f.unlink(missing_ok=True)
                     count += 1
                 except OSError:
+                    # Best effort: one locked file must not abort clearing the rest.
                     pass
         return count
 

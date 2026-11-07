@@ -123,6 +123,7 @@ def get_smt_module():
         if _is_valid_cdcl_smt(smt):
             return smt
     except ImportError:
+        # Last-resort probe: no z3-compatible module is installed.
         pass
 
     return None
@@ -236,6 +237,8 @@ class SMTVerificationEngine:
                             if val is not None:
                                 model_dict[var_name] = val
                         except Exception:
+                            # A variable the model does not assign is simply left
+                            # out of the answer rather than failing the query.
                             pass
 
             return SMTResult(
@@ -409,6 +412,7 @@ def self_test(engine: SMTVerificationEngine) -> list[str]:
     try:
         engine.verify_integer_bounds("canary_width", 8, 0, 1 << 16, lambda v: v > 5)
     except ValueError:
+        # The guard firing IS the expected result of this self-test.
         pass
     else:
         failures.append(

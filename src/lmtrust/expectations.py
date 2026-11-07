@@ -106,6 +106,8 @@ def _signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
             try:
                 text = f"{text}: {ast.unparse(arg.annotation)}"
             except Exception:
+                # Cosmetic only: if the annotation cannot be unparsed we keep the
+                # bare parameter name rather than dropping the signature.
                 pass
         args.append(text)
     returns = ""

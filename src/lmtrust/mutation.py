@@ -270,6 +270,8 @@ def _clear_bytecode(module_path: Path) -> None:
         try:
             pyc.unlink()
         except OSError:  # pragma: no cover - read-only cache
+            # Best effort: an undeletable cache entry means one mutant may be
+            # misread, but aborting the whole run would report nothing at all.
             pass
 
 

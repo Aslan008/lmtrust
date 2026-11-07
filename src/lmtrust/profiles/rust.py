@@ -345,6 +345,7 @@ class RustProfile:
                     if "id" in data:
                         survived_ids.append(str(data["id"]))
             except (json.JSONDecodeError, AttributeError):
+                # Not a JSON progress line; the text fallback below handles it.
                 pass
 
         # Fallback text parsing if JSON wasn't present

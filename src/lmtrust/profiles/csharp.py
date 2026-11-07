@@ -56,6 +56,7 @@ def _resolve_tool_cmd() -> list[str]:
             _tool_cmd = ["dotnet", "lmtrust-csharp"]
             return _tool_cmd
     except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
+        # Probing for a tool: absence is the answer here, not an error.
         pass
 
     # 2. Check for pre-built DLL (fastest — no build check overhead)

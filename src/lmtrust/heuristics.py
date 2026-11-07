@@ -110,11 +110,14 @@ def _is_test_path(filename: str) -> bool:
 class _HeuristicVisitor(ast.NodeVisitor):
     """Collects findings that are unambiguous from the AST alone."""
 
-    def __init__(self, is_test_file: bool = False) -> None:
+    def __init__(
+        self, is_test_file: bool = False, comment_lines: set[int] | None = None
+    ) -> None:
         self.findings: list[DiagnosticFinding] = []
         self._scopes: list[str] = ["<module>"]
         self._param_stack: list[set[str]] = []
         self._is_test_file = is_test_file
+        self._comment_lines: set[int] = comment_lines or set()
 
     # ── helpers ──────────────────────────────────────────────────────────────
 
@@ -239,6 +242,13 @@ class _HeuristicVisitor(ast.NodeVisitor):
             # codebase, 147 of 428 across third-party packages) and it is very
             # often deliberate best-effort cleanup. At MEDIUM it drowned out the
             # 22 os.system and 6 shell=True findings that actually matter.
+            #
+            # Silence that the author documented with a comment is a decision,
+            # not a defect: reporting it anyway trains people to ignore the rule.
+            # An undocumented `except: pass` is still reported.
+            if _silence_is_documented(node, self._comment_lines):
+                self.generic_visit(node)
+                return
             self._add(
                 DiagnosticKind.CODE_SMELL,
                 "Exception silently swallowed by 'pass'",
@@ -508,6 +518,33 @@ def _python_todo_findings(source: str) -> list[DiagnosticFinding]:
     return findings
 
 
+def _comment_lines(source: str) -> set[int]:
+    """Return the line numbers that carry a ``#`` comment."""
+    lines: set[int] = set()
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(source).readline):
+            if token.type == tokenize.COMMENT:
+                lines.add(token.start[0])
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return lines
+    return lines
+
+
+def _silence_is_documented(handler: ast.ExceptHandler, comment_lines: set[int]) -> bool:
+    """True when an ``except ...: pass`` handler carries an explanatory comment.
+
+    The comment may sit on the ``except`` line, on the ``pass`` line, on the line
+    above the ``pass``, or on the line just above the ``except`` — the four
+    places an author naturally writes "this failure is expected". A handler with
+    no comment in any of them is still reported.
+    """
+    if not comment_lines:
+        return False
+    pass_line = handler.body[0].lineno
+    nearby = {handler.lineno, handler.lineno - 1, pass_line, pass_line - 1}
+    return bool(nearby & comment_lines)
+
+
 def _strip_strings(line: str) -> str:
     """Blank out quoted segments so marker text inside a string is ignored."""
     return re.sub(r'"[^"]*"|\'[^\']*\'', '""', line)
@@ -621,7 +658,10 @@ def heuristic_audit(
                 )
             ]
         try:
-            visitor = _HeuristicVisitor(is_test_file=_is_test_path(filename))
+            visitor = _HeuristicVisitor(
+                is_test_file=_is_test_path(filename),
+                comment_lines=_comment_lines(source),
+            )
             visitor.visit(tree)
             findings.extend(visitor.findings)
 

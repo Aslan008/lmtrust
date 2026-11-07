@@ -541,6 +541,8 @@ def _runtime_heal_loop(
             try:
                 os.unlink(temp_name)
             except OSError:
+                # Cleanup only. A locked temp file must not fail a run whose
+                # result has already been decided.
                 pass
 
         # Clean — no ERROR entries (FAILED is OK)

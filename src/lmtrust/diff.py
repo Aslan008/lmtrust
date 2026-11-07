@@ -79,6 +79,8 @@ def get_changed_files(
                 if p not in files:
                     files.append(p)
     except (FileNotFoundError, subprocess.CalledProcessError):
+        # Untracked files are a bonus on top of the committed diff above; if git
+        # cannot list them, the committed changes are still a valid answer.
         pass
 
     return files
