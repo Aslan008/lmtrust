@@ -202,14 +202,25 @@ class CSharpProfile:
         failed = 0
         error_count = 0
 
-        # Parse lines like: "Passed: 5, Failed: 2, Skipped: 0"
+        # dotnet test prints the counts with colons and in the opposite order:
+        #   "Passed!  - Failed:     0, Passed:     5, Skipped:     0, Total: 5"
+        # The older "5 passed, 2 failed" form is still accepted as a fallback.
+        # Matching only the latter meant every real dotnet run was reported as
+        # "0 passed, 0 failed" — indistinguishable from "no tests were found".
         summary_match = re.search(
-            r'(?:Passed!|Failed!)\s*.*?(\d+)\s*passed.*?(\d+)\s*failed',
-            output, re.IGNORECASE,
+            r'Failed:\s*(\d+)\s*,\s*Passed:\s*(\d+)', output, re.IGNORECASE
         )
         if summary_match:
-            passed = int(summary_match.group(1))
-            failed = int(summary_match.group(2))
+            failed = int(summary_match.group(1))
+            passed = int(summary_match.group(2))
+        else:
+            legacy_match = re.search(
+                r'(?:Passed!|Failed!)\s*.*?(\d+)\s*passed.*?(\d+)\s*failed',
+                output, re.IGNORECASE,
+            )
+            if legacy_match:
+                passed = int(legacy_match.group(1))
+                failed = int(legacy_match.group(2))
 
         # Parse individual test failures
         for line in output.split("\n"):
