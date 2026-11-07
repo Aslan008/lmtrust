@@ -152,6 +152,7 @@ def _build_generation_prompt(
     source_filename: str = "source.py",
     module_import: str = "",
     profile: LanguageProfile | None = None,
+    expectations_block: str = "",
 ) -> str:
     """Build the user prompt with source code and blind spot list.
 
@@ -166,6 +167,11 @@ def _build_generation_prompt(
     profile
         Optional LanguageProfile. When provided, uses the profile's
         language for code fences and test framework references.
+    expectations_block
+        Pre-rendered statement of intended behaviour (docstrings and existing
+        tests). Placed before the blind spots so the model asserts what the
+        project says instead of guessing — guessing is what produced tests that
+        fail on correct code.
     """
     # Determine language-specific text
     if profile is not None:
@@ -196,11 +202,17 @@ def _build_generation_prompt(
         source_code,
         "```",
         "",
+    ]
+
+    if expectations_block:
+        lines.extend([expectations_block, ""])
+
+    lines.extend([
         f"## Uncovered blind spots ({len(blind_spots)})",
         "",
         "| # | Severity | Layer | Dir | Function | Assumption | Violation |",
         "|---|----------|-------|-----|----------|------------|-----------|",
-    ]
+    ])
 
     for i, bs in enumerate(blind_spots, 1):
         a = bs.assumption
@@ -577,6 +589,7 @@ def generate_tests(
     profile: LanguageProfile | None = None,
     extra_context: str = "",
     system_prompt: str | None = None,
+    expectations: object | None = None,
 ) -> GeneratedTests:
     """Generate test functions for uncovered blind spots.
 
@@ -620,6 +633,12 @@ def generate_tests(
         prompt (or the built-in one) is used. This exists so two prompts can
         be compared through the same code path rather than by
         reimplementing the generator around each of them.
+    expectations
+        Material stating what the code is supposed to do — a
+        :class:`lmtrust.expectations.Expectations` instance (rendered to a
+        prompt block) or an already-rendered string. This is the input that
+        addresses the measured bottleneck: the model does not lack an
+        assertion, it lacks a correct expectation.
 
     Returns
     -------
@@ -660,8 +679,14 @@ def generate_tests(
     else:
         sys_prompt = _SYSTEM_PROMPT
 
+    expectations_block = ""
+    if expectations is not None:
+        render = getattr(expectations, "to_prompt_block", None)
+        expectations_block = render() if callable(render) else str(expectations)
+
     user_prompt = _build_generation_prompt(
         uncovered, source_code, source_filename, module_import, profile=profile,
+        expectations_block=expectations_block,
     )
     if extra_context:
         user_prompt = f"{user_prompt}\n\n{extra_context}"
@@ -744,6 +769,7 @@ def generate_file(
     runtime_max_retries: int = 3,
     sandbox_runner: Callable | None = None,
     profile: LanguageProfile | None = None,
+    expectations: object | None = None,
 ) -> GeneratedTests:
     """End-to-end: analyze → map → generate tests for a source file.
 
@@ -812,6 +838,7 @@ def generate_file(
         sandbox_runner=sandbox_runner,
         sandbox_dir=str(output_dir),
         profile=profile,
+        expectations=expectations,
     )
 
     # Write output — use profile's file extension if available

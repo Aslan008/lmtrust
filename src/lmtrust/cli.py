@@ -453,7 +453,21 @@ def map_cmd(file_path, test_file, model, base_url, fmt, output, language=None):
     "--language", default=None,
     help="Source language (python, csharp, rust, cpp). Auto-detected from extension if omitted.",
 )
-def generate_cmd(file_path, test_file, output, model, base_url, module_import, language=None):
+@click.option(
+    "--expectations", "-E", "expectation_paths",
+    multiple=True,
+    type=click.Path(exists=True),
+    help=(
+        "File or directory of EXISTING tests/docstrings describing what this "
+        "code should do (repeatable). Without a source of expectations the model "
+        "guesses the expected outcome; measured, that guess is wrong most of the "
+        "time."
+    ),
+)
+def generate_cmd(
+    file_path, test_file, output, model, base_url, module_import, language=None,
+    expectation_paths=(),
+):
     """Generate blind-spot tests for a source file.
 
     Combines Step 1-3: Analyze → Map → Generate.  Produces a test file
@@ -488,11 +502,34 @@ def generate_cmd(file_path, test_file, output, model, base_url, module_import, l
     from lmtrust.generate import generate_file
     if not module_import:
         module_import = _profile.derive_import(file_path)
+
+    expectations = None
+    if expectation_paths:
+        from lmtrust.expectations import expectations_from_paths
+
+        try:
+            source_for_expectations = Path(file_path).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            source_for_expectations = ""
+        expectations = expectations_from_paths(
+            source_for_expectations,
+            list(expectation_paths),
+            filename=str(file_path),
+        )
+        if expectations.is_empty:
+            click.secho(
+                "Warning: --expectations found no docstrings or tests matching "
+                "this file's functions; generation runs on its own guess.",
+                fg="yellow",
+                err=True,
+            )
+
     try:
         result = generate_file(
             file_path, analysis, cov_matrix, provider, output,
             module_import=module_import or "",
             profile=_profile,
+            expectations=expectations,
         )
     except Exception as e:
         click.secho(f"Error: {e}", fg="red", err=True)

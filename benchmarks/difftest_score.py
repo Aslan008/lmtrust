@@ -36,7 +36,7 @@ DEFAULT_ROOT = Path(".argent/difftest")
 # 'A' is the product prompt; 'A_legacy' is the same pipeline with the
 # pre-3775d94 prompt, so the prompt effect can be separated from the
 # environment effect. 'B' is the naive baseline.
-KNOWN_ARMS = ("A", "A_legacy", "A_current", "B")
+KNOWN_ARMS = ("A", "A_legacy", "A_current", "A_expect", "B")
 
 # pytest -q prints failing tests individually; passing ones only in the summary.
 _FAILED_RE = re.compile(r"^FAILED\s+(\S+)", re.MULTILINE)
@@ -202,6 +202,7 @@ def main(argv: list[str] | None = None) -> int:
         "A": "A = lmtrust generate (current prompt)",
         "A_current": "A = lmtrust generate (current prompt)",
         "A_legacy": "A_legacy = lmtrust generate (LEGACY prompt)",
+        "A_expect": "A_expect = lmtrust generate + project expectations",
         "B": "B = naive prompt",
     }
 

@@ -322,6 +322,7 @@ def generate_shoulder_a(
     provider: Any,
     rel_path: str,
     system_prompt: str | None = None,
+    expectations: Any = None,
 ) -> str:
     """Generate tests using Shoulder A (LMTrust analyze -> map -> generate).
 
@@ -342,6 +343,7 @@ def generate_shoulder_a(
         source_filename=rel_path,
         runtime_heal=False,
         system_prompt=system_prompt,
+        expectations=expectations,
     )
     return tests.code or ""
 
@@ -366,6 +368,7 @@ def evaluate_single_bug(
     provider: Any,
     arm_a_prompt: str | None = None,
     arm_a_dir: str = "A",
+    arm_a_expectations: bool = False,
 ) -> BugDiffResult:
     info = fetch_bug_info(project, bug_id)
     patch_text = fetch_bug_patch(project, bug_id)
@@ -398,9 +401,25 @@ def evaluate_single_bug(
     # 2. Generate Shoulder A
     test_file_a = dir_a / f"test_a_{project.lower()}_{bug_id}.py"
     if not test_file_a.exists():
+        expectations = None
+        if arm_a_expectations:
+            # The project's own tests are the source of truth for what its code
+            # is supposed to do. Mined from the checked-out fixed tree.
+            from lmtrust.expectations import expectations_from_paths
+
+            tests_dir = repo_dir / "tests"
+            expectations = expectations_from_paths(
+                buggy_source,
+                [tests_dir if tests_dir.exists() else repo_dir],
+                filename=rel_path,
+            )
+            (dir_a / "expectations.txt").write_text(
+                expectations.to_prompt_block() or "<none found>", encoding="utf-8"
+            )
         code_a = generate_shoulder_a(
             repo_dir / rel_path, buggy_source, provider, rel_path,
             system_prompt=arm_a_prompt,
+            expectations=expectations,
         )
         test_file_a.write_text(code_a, encoding="utf-8")
 
@@ -640,6 +659,16 @@ def main() -> int:
             "legacy prompt so the two cells never overwrite each other."
         ),
     )
+    parser.add_argument(
+        "--arm-a-expectations",
+        action="store_true",
+        help=(
+            "Mine the project's own docstrings and existing tests into the "
+            "generation prompt. This is the variable that addresses the measured "
+            "bottleneck: the model has an assertion but guesses its expected "
+            "outcome wrong."
+        ),
+    )
     args = parser.parse_args()
 
     if args.arm_a_prompt == "legacy":
@@ -649,7 +678,7 @@ def main() -> int:
         arm_a_prompt = None
         default_arm_dir = "A"
     if args.arm_a_dir is None:
-        args.arm_a_dir = default_arm_dir
+        args.arm_a_dir = "A_expect" if args.arm_a_expectations else default_arm_dir
 
     work_dir = Path(args.work_dir).resolve()
     out_dir = Path(args.output_dir).resolve()
@@ -728,6 +757,7 @@ def main() -> int:
                     provider=provider,
                     arm_a_prompt=arm_a_prompt,
                     arm_a_dir=args.arm_a_dir,
+                    arm_a_expectations=args.arm_a_expectations,
                 )
                 print(f"  Shoulder A (LMTrust): {res.result_a.classification} ({res.result_a.reason})")
                 print(f"  Shoulder B (Naive):   {res.result_b.classification} ({res.result_b.reason})")
