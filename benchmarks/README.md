@@ -63,6 +63,59 @@ is that it is instant, free and has no false-positive problem on real code
 defects are the semantic ones: `analyze`, `generate` and the mutation-guided loop
 in `feedback.py`, and none of those is measured here because they need a model.
 
+## Do generated tests reveal the bug? (`difftest.py`)
+
+Localization asks whether a finding lands on the fixed line. This asks something
+stronger and unambiguous: does a generated test **fail on the buggy code and pass
+on the fixed code**? Such a test reveals the defect; nothing else does.
+
+Every generated test is classified:
+
+| class | meaning |
+|---|---|
+| **ORACLE** | fails on buggy, passes on fixed — reveals the defect |
+| **ANTI-ORACLE** | passes on buggy, fails on fixed — enshrines the defect |
+| **BROKEN** | fails on both — asserts nothing usable |
+| **VACUOUS** | passes on both — does not touch the defect |
+
+The 2x2 runs three arms in **one environment**, so the prompt effect and the
+environment effect can be separated:
+
+| arm | tests | ORACLE | ANTI | BROKEN | VACUOUS |
+|---|---|---|---|---|---|
+| A_legacy — old prompt | 28 | 1 | 3 | 19 (67.9 %) | 5 |
+| A — current prompt | 29 | 1 | 2 | 16 (55.2 %) | 10 |
+| B — naive prompt | 143 | 3 | 8 | 5 (3.5 %) | 121 |
+
+**No difference here is statistically significant.** Fisher exact on the arm
+that matters, A against A_legacy:
+
+    BROKEN   19/28 vs 16/29   p = 0.417
+    ORACLE    1/28 vs  1/29   p = 1.000
+    VACUOUS   5/28 vs 10/29   p = 0.230
+    ANTI      3/28 vs  2/29   p = 0.670
+
+So the honest reading is not "the prompt bought 12.7 points". It is: **the
+prompt changed the shape of the tests without changing their ability to find
+the defect.** ORACLE stayed at exactly 1 in both arms.
+
+What the prompt did do is real but weaker than it looks: it turned some
+`BROKEN` tests (which fail on correct code too) into `VACUOUS` ones (which at
+least pass on correct code). That is a validity gain, not a usefulness gain —
+a vacuous test still does not touch the defect — and it is not significant
+either.
+
+The uncomfortable part, and the one worth keeping: across 200 generated tests in
+7 real bugs, the pipeline produced **one** bug-revealing test. The naive prompt
+produced three in 143. Neither is impressive, and the difference between them is
+noise. The bottleneck is not test shape — that hypothesis was tested here and
+falsified — but the model's inability to infer what the code is *supposed* to do
+from the source alone.
+
+Known limitation of the measurement itself: with one oracle in either arm, this
+design could not detect even a large real effect. n is too small, because the
+runnable bug pool is small (see below).
+
 ## Noise on code the rules were not written against
 
 The corpus above cannot tell you whether the rules are usable on ordinary,
