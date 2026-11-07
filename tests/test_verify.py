@@ -218,10 +218,19 @@ class TestVerifyIntegration:
 
     def test_mutmut_on_templates(self):
         """Run mutmut on a template file and verify we get a real kill score."""
+        if _is_windows() and not _wsl_available():
+            # mutmut refuses to start natively. Waiting for the built-in engine to
+            # time out on a whole-suite baseline would cost two minutes per run
+            # for a test that exists only to check the mutmut integration.
+            pytest.skip("mutmut needs WSL on Windows; the built-in engine is covered by test_mutation.py")
         try:
             result = run_mutmut("templates/l4_adversarial.py")
         except FileNotFoundError:
             pytest.skip("mutmut not installed")
+        except RuntimeError as exc:
+            # No WSL and no usable measurement here. The built-in engine has its
+            # own tests; this one exists to check the mutmut integration.
+            pytest.skip(f"mutation measurement unavailable here: {exc}")
 
         # mutmut on native Windows requires WSL — skip if unsupported
         if "WSL" in result.raw_output or result.total == 0:
@@ -353,15 +362,14 @@ class TestRunMutmutWSL:
             with pytest.raises(FileNotFoundError, match="not installed inside WSL"):
                 run_mutmut("mymodule.py", runner=runner, use_wsl=True)
 
-    def test_windows_no_wsl_returns_empty_result(self):
-        """On Windows with no WSL available, returns empty VerifyResult."""
+    def test_windows_no_wsl_refuses_to_invent_a_score(self):
+        """On Windows with no WSL the built-in engine runs; if it cannot measure,
+        it raises instead of returning an empty result that reads as 0.0%."""
         import unittest.mock as mock
         with mock.patch("lmtrust.verify._is_windows", return_value=True), \
              mock.patch("lmtrust.verify._wsl_available", return_value=False):
-            result = run_mutmut("mymodule.py", use_wsl=None)
-        assert result.killed == 0
-        assert result.survived == 0
-        assert result.kill_score == 0.0
+            with pytest.raises(RuntimeError, match="mutation testing unavailable"):
+                run_mutmut("mymodule.py", use_wsl=None)
 
     def test_non_windows_uses_direct_commands(self):
         """On non-Windows, commands use sys.executable directly."""

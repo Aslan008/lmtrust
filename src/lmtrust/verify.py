@@ -271,12 +271,10 @@ def run_mutmut(
 
         report = run_mutations(module, [tests_dir])
         if not report.ok:
-            try:
-                import click
-
-                click.secho(f"⚠️  mutation testing unavailable: {report.error}", fg="yellow", err=True)
-            except ImportError:
-                print(f"Warning: mutation testing unavailable: {report.error}")
+            # Returning a zeroed VerifyResult here made the caller print
+            # "Kill score: 0.0% (0/0)" — a fabricated number that reads as
+            # "your tests catch nothing". Nothing was measured, so say that.
+            raise RuntimeError(f"mutation testing unavailable: {report.error}")
         return VerifyResult(
             killed=report.killed,
             survived=report.survived,

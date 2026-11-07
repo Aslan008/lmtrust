@@ -154,6 +154,11 @@ def verify(module, tests_dir, kill_threshold, language=None):
     except FileNotFoundError as e:
         click.secho(f"Error: {e}", fg="red", err=True)
         sys.exit(1)
+    except RuntimeError as e:
+        # The measurement could not be taken (red suite, pytest could not find
+        # the tests). Printing a kill score here would invent one.
+        click.secho(f"Error: {e}", fg="red", err=True)
+        sys.exit(1)
 
     click.echo(format_result(result))
 
@@ -707,7 +712,7 @@ def run(file_path, test_file, output, report_path, verify, model, base_url, fmt,
         try:
             verify_result = run_mutmut(file_path, tests_dir=output)
             click.echo(f"  {format_result(verify_result)}")
-        except FileNotFoundError as e:
+        except (FileNotFoundError, RuntimeError) as e:
             click.secho(f"  Skipped: {e}", fg="yellow", err=True)
     else:
         click.secho("Step 4: Verify (skipped, use --verify to enable)",

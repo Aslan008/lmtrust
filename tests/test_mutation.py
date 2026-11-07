@@ -144,7 +144,10 @@ def test_report_summary_reports_failure_clearly():
 
 
 @pytest.fixture
-def project(tmp_path):
+def project(tmp_path, monkeypatch):
+    # Run as a user would: from the project root. The engine runs pytest from the
+    # caller's directory so the project's own pytest configuration applies.
+    monkeypatch.chdir(tmp_path)
     src = tmp_path / "calc.py"
     tests = tmp_path / "tests"
     tests.mkdir()
@@ -184,7 +187,8 @@ def test_the_file_is_restored_afterwards(project):
     assert src.read_bytes() == before, "a mutation run must never leave the file edited"
 
 
-def test_survivors_are_found_when_a_function_is_untested(tmp_path):
+def test_survivors_are_found_when_a_function_is_untested(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     src = tmp_path / "calc.py"
     tests = tmp_path / "tests"
     tests.mkdir()
@@ -208,7 +212,8 @@ def test_survivors_are_found_when_a_function_is_untested(tmp_path):
     assert report.survived >= 1, "the untested mul() mutation must survive"
 
 
-def test_a_failing_baseline_is_reported_not_scored(tmp_path):
+def test_a_failing_baseline_is_reported_not_scored(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     src = tmp_path / "calc.py"
     tests = tmp_path / "tests"
     tests.mkdir()
@@ -280,7 +285,8 @@ def _precompiled_project(tmp_path, iterations: int = 3):
     return src, tests
 
 
-def test_same_length_mutants_are_not_confused_by_cached_bytecode(tmp_path):
+def test_same_length_mutants_are_not_confused_by_cached_bytecode(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     src, tests = _precompiled_project(tmp_path)
     for attempt in range(3):
         report = run_mutations(src, [tests], timeout=120)
@@ -294,7 +300,51 @@ def test_same_length_mutants_are_not_confused_by_cached_bytecode(tmp_path):
         assert report.survived == 2, f"attempt {attempt}"
 
 
-def test_mutation_run_leaves_no_bytecode_built_from_a_mutant(tmp_path):
+def test_relative_test_paths_resolve_against_the_callers_directory(tmp_path, monkeypatch):
+    """Regression: a relative --tests-dir was looked up inside the package folder.
+
+    Running the engine from a project root with `--tests-dir tests` used to pass
+    "tests" straight to pytest while cwd was the module's own directory, so
+    pytest exited 4 and the user was told their suite was failing.
+    """
+    (tmp_path / "src" / "pkg").mkdir(parents=True)
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "src" / "pkg" / "calc.py").write_text(
+        "def add(a, b):\n    return a + b\n", encoding="utf-8"
+    )
+    (tmp_path / "tests" / "test_calc.py").write_text(
+        "import sys\n"
+        "from pathlib import Path\n"
+        "sys.path.insert(0, str(Path(__file__).parent.parent / 'src' / 'pkg'))\n"
+        "from calc import add\n"
+        "\n"
+        "def test_add():\n    assert add(1, 2) == 3\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.chdir(tmp_path)
+    report = run_mutations("src/pkg/calc.py", ["tests"], timeout=120)
+
+    assert report.ok, report.error
+    assert report.total > 0
+    assert report.killed >= 1
+
+
+def test_a_missing_test_path_is_not_reported_as_a_failing_suite(tmp_path, monkeypatch):
+    """pytest exit 4 means "cannot run that", not "your tests fail"."""
+    source = tmp_path / "calc.py"
+    source.write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    report = run_mutations(source, ["no_such_tests"], timeout=120)
+
+    assert report.ok is False
+    assert "fails on the unmutated code" not in report.error
+    assert "could not run" in report.error or "no tests" in report.error
+
+
+def test_mutation_run_leaves_no_bytecode_built_from_a_mutant(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     src, tests = _precompiled_project(tmp_path)
     run_mutations(src, [tests], timeout=120)
     cache = src.parent / "__pycache__"

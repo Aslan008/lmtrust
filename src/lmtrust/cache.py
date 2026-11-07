@@ -64,9 +64,15 @@ class CacheProvider:
                     self._hits += 1
                 return entry["response"]
             except (json.JSONDecodeError, KeyError, OSError):
-                # Corrupted cache file — delete it and fall through to
-                # a cache miss so the provider is called again.
-                cache_file.unlink(missing_ok=True)
+                # Corrupted or half-written entry (two threads racing on the same
+                # key produce this constantly). Deleting it is best effort: on
+                # Windows another thread may hold the file open, and an unlink
+                # then raises PermissionError. Letting that escape aborted the
+                # LLM call — the cache is an optimisation and must never fail it.
+                try:
+                    cache_file.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
         # Cache miss — call the underlying provider
         with self._lock:
@@ -144,4 +150,8 @@ class CacheProvider:
             temp_file.write_text(json.dumps(entry, indent=2, ensure_ascii=False), encoding="utf-8")
             temp_file.replace(path)
         except OSError:
-            temp_file.unlink(missing_ok=True)
+            try:
+                temp_file.unlink(missing_ok=True)
+            except OSError:
+                # Cleanup is best effort; never mask the caller's real work.
+                pass

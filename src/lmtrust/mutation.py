@@ -344,13 +344,21 @@ def run_mutations(
         report.error = "module is not valid UTF-8"
         return report
 
-    tests = [str(Path(t)) for t in test_paths]
+    # Resolve against the caller's working directory. Tests then still run with
+    # `cwd` set to the module's folder, so a relative "tests" used to be looked
+    # up inside the package directory, pytest exited 4, and the caller was told
+    # "the test suite fails on the unmutated code" — which was not true.
+    tests = [str(Path(t).resolve()) for t in test_paths]
     if not tests:
         report.ok = False
         report.error = "no test paths given"
         return report
 
-    workdir = path.parent
+    # Run the suite from where the user runs it. Jumping to the module's own
+    # directory broke every project whose tests need the repository root (conftest
+    # discovery, package imports): the whole suite then failed from the wrong
+    # place, and the reason was reported as "your tests fail".
+    workdir = Path.cwd()
     pytest_cmd = [sys.executable, "-m", "pytest", *tests, "-q", "-x", "-p", "no:cacheprovider"]
 
     # Baseline: a red suite makes every mutant look killed. Clear any stale
@@ -367,7 +375,15 @@ def run_mutations(
         return report
     if code != 0:
         report.ok = False
-        report.error = "the test suite fails on the unmutated code; fix it first"
+        # 4 and 5 are pytest refusing to run what it was given, not a red suite.
+        # Calling both "your tests fail" sends the user hunting the wrong bug.
+        if code == 4:
+            detail = output.strip().splitlines()[-1][:160] if output.strip() else ""
+            report.error = f"pytest could not run the given test paths (exit 4): {detail}"
+        elif code == 5:
+            report.error = "pytest collected no tests from the given paths (exit 5)"
+        else:
+            report.error = "the test suite fails on the unmutated code; fix it first"
         return report
 
     mutants = generate_mutants(source, str(path))
