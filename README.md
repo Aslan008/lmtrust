@@ -18,6 +18,7 @@ anything here.
 | `gate` — CI thresholds on coverage, mutation, HIGH findings | works; exit 1 on breach |
 | `audit --offline` — AST rules, no key, no cost | precision 1.000 / recall 1.000 on a 31-case corpus; **1.95 findings per KLOC** on 219k lines of third-party code, only **2** of them HIGH |
 | `verify` — mutation score | works |
+| `probe` — calls each function with edge-case arguments, no model | **10 of 10** known crash/contract defects found, **0 false positives** on 6 correct controls; blind to a wrong-but-valid result |
 | `prove` — bounded bit-vector SMT | works, with the limits below |
 | `analyze` — LLM extracts assumptions, localized against real bug fixes | **0 of 53** BugsInPy bugs, no better than picking lines at random |
 | `generate` — LLM writes blind-spot tests | **1 test in 29** fails on buggy code and passes on fixed |
@@ -232,6 +233,12 @@ lmtrust coverage <test_file.py> [--format markdown|json]
 
 # Verify: run mutmut on a module, report kill score
 lmtrust verify <module> [--tests-dir tests/] [--kill-threshold 0.5]
+
+# Probe: call each function with edge-case arguments and report what actually
+#   breaks — uncaught exceptions the docstring does not declare, and return values
+#   that contradict the annotation. No model, no API key, no network.
+#   --trust is required because it imports and executes the module.
+lmtrust probe <module.py> --trust [--json probe.json]
 
 # Measure: line coverage AND mutation score on one page, with a diagnosis.
 #   Two axes on purpose: coverage without a mutation score hides weak

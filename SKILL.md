@@ -21,6 +21,39 @@ description: Deep blind spot testing, logic audit, contract polish, and neuro-sy
 
 ---
 
+## 🔑 Работа без API-ключей (агент, IDE, CI) — начни здесь
+
+Всё в этой таблице работает **офлайн**: ни ключа, ни сети, ни модели. Если ты
+агент без доступа к `OPENAI_API_KEY` — используй только эти команды.
+
+| Команда | Что даёт | Ключ |
+|---|---|---|
+| `lmtrust probe <file> --trust` | **Вызывает** функции на граничных входах; показывает реальные падения и нарушения контракта | — |
+| `lmtrust audit <path> --offline` | AST-правила: проглоченные ошибки, изменяемые аргументы, `eval`, `os.system`, taint | — |
+| `lmtrust measure <path> -T tests --mutations` | Покрытие + мутационная оценка + диагноз разрыва между ними | — |
+| `lmtrust verify <file> --tests-dir tests` | Мутационная оценка одного модуля | — |
+| `lmtrust gate <path> -T tests --min-coverage 80 --max-high 0` | Вердикт для CI: exit 0 = pass, 1 = breach | — |
+| `lmtrust coverage <test_file>` | Матрица 11 слоёв × 10 направлений по существующим тестам | — |
+| `lmtrust scaffold <file>` | Каркас тестов по AST-сигнатурам | — |
+
+Требуют ключ (`OPENAI_API_KEY` или `--base-url`): `analyze`, `map`, `generate`,
+`run`, `batch`, `polish`, `heal`, `review`. Без ключа они печатают
+`Error: OPENAI_API_KEY not set` и выходят с кодом 1. `audit` сам переключается на
+офлайн-режим.
+
+### Порядок для агента
+
+```bash
+lmtrust probe src/ --trust                    # 1. где код реально падает
+lmtrust audit src/ --offline -f sarif         # 2. подозрительные конструкции
+lmtrust measure src/ -T tests --mutations     # 3. где тесты не проверяют
+lmtrust gate src/ -T tests --min-coverage 80 --max-high 0   # 4. вердикт
+```
+
+`probe` исполняет код, поэтому требует `--trust` (или `LMTRUST_TRUST_CODE=1`).
+
+---
+
 ## ⚙️ 5 Режимов работы (Modes)
 
 | Режим | Назначение | CLI Команда | Выход |
@@ -30,6 +63,7 @@ description: Deep blind spot testing, logic audit, contract polish, and neuro-sy
 | **Mode C: Code Polish** | Укрепление контрактов, идиоматичный рефакторинг | `lmtrust polish [--diff]` | Unified Diff / Markdown отчет |
 | **Mode D: Self-Healing** | Замкнутый цикл устранения дефектов с песочницей | `lmtrust heal [--apply]` | Проверенный патч кода |
 | **Mode E: Formal Prove** | Доказательство инвариантов и Translation Validation через CDCL | `lmtrust prove` | 100% доказательство (UNSAT) или контрпример (SAT) |
+| **Mode F: Probe** | Исполняет функции на граничных входах: реальные падения и нарушения контракта. Без модели и ключей | `lmtrust probe --trust` | Воспроизводимые вызовы, которые падают |
 
 ---
 

@@ -13,6 +13,7 @@ Commands:
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -47,6 +48,7 @@ from lmtrust.polish import (
     run_polish,
     write_polish_report,
 )
+from lmtrust.probe import format_probe_report, probe_module
 from lmtrust.profiles import detect_language, get_profile
 from lmtrust.report import ScaffoldInfo, generate_report
 from lmtrust.scaffold import scaffold_tests
@@ -169,6 +171,55 @@ def verify(module, tests_dir, kill_threshold, language=None):
             err=True,
         )
         sys.exit(1)
+
+
+# ── probe ────────────────────────────────────────────────────────────────────
+
+
+@cli.command()
+@click.argument("module", type=click.Path(exists=True, dir_okay=False))
+@click.option("--max-cases", type=int, default=6, help="Call expressions per function.")
+@click.option("--timeout", type=int, default=30, help="Seconds allowed for the probe run.")
+@click.option(
+    "--trust",
+    is_flag=True,
+    default=False,
+    help="Required: probing imports and calls the module, which executes its code.",
+)
+@click.option("--json", "json_path", default=None, help="Write the result as JSON.")
+def probe_cmd(module, max_cases, timeout, trust, json_path):
+    """Find real defects by calling the code with edge-case arguments.
+
+    Reports uncaught exceptions the docstring does not declare (crash) and return
+    values whose type contradicts the annotation (contract). No model, no API key,
+    no network.
+
+    It does not guess: a function that returns a plausible but wrong value is
+    invisible to this check. Use it for crashes and contract breaks, and pair it
+    with `measure` for assertion strength.
+    """
+    if not trust and os.environ.get("LMTRUST_TRUST_CODE") != "1":
+        click.secho(
+            "Refusing to probe: this imports and calls the module, executing its code.",
+            fg="yellow",
+            err=True,
+        )
+        click.echo("  Re-run with --trust (or set LMTRUST_TRUST_CODE=1) if you trust it.")
+        sys.exit(1)
+
+    report = probe_module(module, max_cases=max_cases, timeout=timeout, trust=True)
+    click.echo(format_probe_report(report))
+
+    if json_path:
+        out_path = Path(json_path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        import json as _json
+
+        out_path.write_text(_json.dumps(report.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
+        click.echo(f"report written to {out_path}")
+
+    if report.findings:
+        raise SystemExit(1)
 
 
 # ── coverage ─────────────────────────────────────────────────────────────────
