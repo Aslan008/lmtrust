@@ -12,10 +12,12 @@ import json
 
 import pytest
 
+import lmtrust.mutation as mutation_module
 from lmtrust.mutation import (
     Mutation,
     MutationReport,
     generate_mutants,
+    recover_stale_backup,
     run_mutations,
 )
 
@@ -341,6 +343,65 @@ def test_a_missing_test_path_is_not_reported_as_a_failing_suite(tmp_path, monkey
     assert report.ok is False
     assert "fails on the unmutated code" not in report.error
     assert "could not run" in report.error or "no tests" in report.error
+
+
+def test_a_backup_is_written_and_removed_around_a_run(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    src, tests = _precompiled_project(tmp_path)
+    backup = src.with_name(src.name + ".lmtrust.bak")
+    seen = {}
+
+    real_apply = mutation_module._apply
+
+    def observing_apply(source, mutant):
+        seen["backup_exists"] = backup.exists()
+        return real_apply(source, mutant)
+
+    monkeypatch.setattr(mutation_module, "_apply", observing_apply)
+    run_mutations(src, [tests], timeout=120)
+
+    assert seen.get("backup_exists") is True, "a backup must exist while mutants are being written"
+    assert not backup.exists(), "the backup must be removed after a clean run"
+
+
+def test_a_killed_run_is_repaired_by_the_next_one(tmp_path, monkeypatch):
+    """`finally` never runs on SIGKILL; the sidecar is the recovery path.
+
+    This happened twice while building the engine: a hard-killed process left a
+    mutant in the source file.
+    """
+    monkeypatch.chdir(tmp_path)
+    src, _tests = _precompiled_project(tmp_path)
+    original = src.read_bytes()
+    backup = src.with_name(src.name + ".lmtrust.bak")
+
+    # Simulate the aftermath of a kill: file mutated, backup still on disk.
+    src.write_text("def add(a, b):\n    return a - b\n", encoding="utf-8")
+    backup.write_bytes(original)
+
+    assert recover_stale_backup(src) is True
+    assert src.read_bytes() == original
+    assert not backup.exists()
+
+
+def test_recovery_is_a_no_op_without_a_backup(tmp_path):
+    module = tmp_path / "mod.py"
+    module.write_text("x = 1\n", encoding="utf-8")
+    assert recover_stale_backup(module) is False
+    assert module.read_text(encoding="utf-8") == "x = 1\n"
+
+
+def test_a_run_reports_that_it_repaired_a_previous_crash(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    src, tests = _precompiled_project(tmp_path)
+    original = src.read_bytes()
+    src.write_text("def add(a, b):\n    return a - b\n", encoding="utf-8")
+    src.with_name(src.name + ".lmtrust.bak").write_bytes(original)
+
+    report = run_mutations(src, [tests], timeout=120)
+
+    assert "restored the module" in report.note
+    assert src.read_bytes() == original
 
 
 def test_mutation_run_leaves_no_bytecode_built_from_a_mutant(tmp_path, monkeypatch):

@@ -96,6 +96,7 @@ class MutationReport:
     survivors: list[Mutation] = field(default_factory=list)
     ok: bool = True
     error: str = ""
+    note: str = ""
 
     @property
     def kill_score(self) -> float:
@@ -105,10 +106,13 @@ class MutationReport:
     def summary(self) -> str:
         if not self.ok:
             return f"mutation unavailable: {self.error}"
-        return (
+        text = (
             f"{self.kill_score * 100:.1f}% ({self.killed}/{self.total} mutants killed, "
             f"{self.survived} survived, {self.timeout} timeout)"
         )
+        if self.note:
+            text += f" [{self.note}]"
+        return text
 
     def to_dict(self) -> dict:
         return {
@@ -121,6 +125,7 @@ class MutationReport:
             "survivors": [m.to_dict() for m in self.survivors],
             "ok": self.ok,
             "error": self.error,
+            "note": self.note,
         }
 
 
@@ -295,6 +300,32 @@ def _clear_bytecode(module_path: Path) -> None:
             pass
 
 
+def _backup_path(module: Path) -> Path:
+    """Sidecar file holding the pre-run bytes of *module*."""
+    return module.with_name(module.name + ".lmtrust.bak")
+
+
+def recover_stale_backup(module: str | Path) -> bool:
+    """Repair a module that a killed run left mutated. True when it repaired one.
+
+    ``finally`` does not run when the process is killed outright, and this engine
+    rewrites the user's source file for every mutant. That happened twice while
+    building it: the module was left with a mutant in it. The sidecar is written
+    before the first mutant and removed by the normal exit, so its presence at
+    start-up means the previous run did not finish.
+    """
+    path = Path(module)
+    backup = _backup_path(path)
+    if not backup.exists():
+        return False
+    try:
+        path.write_bytes(backup.read_bytes())
+        backup.unlink()
+    except OSError:
+        return False
+    return True
+
+
 def _run(cmd: list[str], cwd: Path, timeout: int) -> tuple[int | None, str]:
     """Run *cmd*; return (exit code or None on timeout, combined output)."""
     # PYTHONDONTWRITEBYTECODE stops the run from creating the very cache that
@@ -335,6 +366,10 @@ def run_mutations(
         report.error = f"not found: {path}"
         return report
 
+    # Heal first: if a previous run was killed, the file on disk is a mutant.
+    repaired = recover_stale_backup(path)
+    if repaired:
+        report.note = "restored the module from a backup left by an interrupted run"
     original_bytes = path.read_bytes()
     try:
         # utf-8-sig drops a BOM if present, which is what Windows editors write.
@@ -391,6 +426,17 @@ def run_mutations(
         mutants = mutants[:max_mutants]
     report.total = len(mutants)
 
+    # Sidecar copy, so a run that is killed mid-flight (CI timeout, closed
+    # terminal, Task Manager) can be repaired by the next invocation. `finally`
+    # never runs on SIGKILL, and this module rewrites the user's source.
+    backup = _backup_path(path)
+    try:
+        backup.write_bytes(original_bytes)
+    except OSError as exc:
+        report.ok = False
+        report.error = f"cannot create a safety backup next to the module: {exc}"
+        return report
+
     try:
         for mutant in mutants:
             mutated_source = _apply(source, mutant)
@@ -412,6 +458,7 @@ def run_mutations(
         # from a mutant.
         path.write_bytes(original_bytes)
         _clear_bytecode(path)
+        backup.unlink(missing_ok=True)
 
     return report
 
