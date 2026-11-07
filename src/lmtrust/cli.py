@@ -34,7 +34,7 @@ from lmtrust.diff import (
     get_changed_functions,
 )
 from lmtrust.heal import heal_file
-from lmtrust.measure import format_quality_report, measure_quality
+from lmtrust.measure import format_quality_report, measure_quality, run_gate
 from lmtrust.polish import (
     format_polish_diff,
     format_polish_terminal,
@@ -1467,6 +1467,68 @@ def measure_cmd(source, test_paths, tests_dir, with_mutations, report_format, ou
         click.secho(f"✓ Quality report saved to {out_path}", fg="green")
     else:
         click.echo(content)
+
+
+# ── gate ─────────────────────────────────────────────────────────────────────
+
+
+@cli.command(name="gate")
+@click.argument("path", type=click.Path(exists=True), default=".")
+@click.option(
+    "--tests", "-T", "test_paths",
+    multiple=True,
+    type=click.Path(exists=True),
+    help="Test paths used to measure coverage (repeatable).",
+)
+@click.option(
+    "--min-coverage", type=float, default=None,
+    help="Fail if a file falls below this line-coverage percentage.",
+)
+@click.option(
+    "--max-high", "max_high", type=int, default=None,
+    help="Fail if a file has more than this many HIGH-severity findings.",
+)
+@click.option(
+    "--min-mutation", type=float, default=None,
+    help="Fail if a file's mutation score is below this percentage (slow).",
+)
+@click.option("--timeout", type=int, default=300, help="Per-subprocess timeout in seconds.")
+@click.option("--json", "json_path", default=None, help="Write the result as JSON.")
+def gate_cmd(path, test_paths, min_coverage, max_high, min_mutation, timeout, json_path):
+    """Fail the build when a project crosses quality thresholds.
+
+    Every check is optional; only the ones you pass are enforced. Coverage needs
+    --tests. Mutation is slow, so it only runs when --min-mutation is given. The
+    offline findings check always runs: it costs nothing and a swallowed
+    exception is worth catching in CI.
+
+    Exit code is 0 when everything passes and 1 otherwise, so it drops straight
+    into a pipeline step.
+    """
+    result = run_gate(
+        path,
+        list(test_paths) or None,
+        min_coverage=min_coverage,
+        max_high_findings=max_high,
+        min_mutation=min_mutation,
+        timeout=timeout,
+    )
+
+    click.echo(result.summary())
+
+    if json_path:
+        out_path = Path(json_path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        import json
+
+        out_path.write_text(
+            json.dumps(result.to_dict(), indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        click.echo(f"report written to {out_path}")
+
+    if not result.ok:
+        raise SystemExit(1)
 
 
 # Register with explicit names (avoid clash with builtins)

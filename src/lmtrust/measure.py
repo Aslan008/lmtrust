@@ -354,6 +354,239 @@ def _find_entry(files: dict, src: Path) -> dict | None:
     return None
 
 
+def measure_project_coverage(
+    root: str | Path,
+    test_paths: list[str | Path],
+    timeout: int = 300,
+) -> dict[str, CoverageResult]:
+    """Run the test suite once and return coverage for every file under *root*.
+
+    ``measure_coverage`` shells out per file, which means re-running the suite for
+    each one. A project-wide gate cannot afford that, so this runs pytest once and
+    reads every file out of a single coverage report.
+    """
+    root_path = Path(root).resolve()
+    if not root_path.exists():
+        return {}
+
+    with tempfile.TemporaryDirectory() as tmp:
+        data_file = Path(tmp) / ".coverage"
+        json_file = Path(tmp) / "coverage.json"
+        env = {**os.environ, "COVERAGE_FILE": str(data_file)}
+
+        run_cmd = [
+            sys.executable, "-m", "coverage", "run",
+            "--branch", f"--source={root_path}",
+            "-m", "pytest", *[str(Path(p)) for p in test_paths],
+            "-q", "-p", "no:cacheprovider",
+        ]
+        try:
+            executed = _run(run_cmd, None, env, timeout)
+        except (subprocess.TimeoutExpired, OSError):
+            return {}
+
+        if "No module named coverage" in (executed.stderr or ""):
+            return {}
+        if not (data_file.exists() or executed.returncode in (0, 1)):
+            return {}
+
+        try:
+            _run(
+                [sys.executable, "-m", "coverage", "json", "-o", str(json_file)],
+                None, env, timeout,
+            )
+        except (subprocess.TimeoutExpired, OSError):
+            return {}
+        if not json_file.exists():
+            return {}
+
+        data = json.loads(json_file.read_text(encoding="utf-8"))
+
+    results: dict[str, CoverageResult] = {}
+    for reported_path, entry in data.get("files", {}).items():
+        try:
+            resolved = str(Path(reported_path).resolve())
+        except OSError:  # pragma: no cover - unresolvable
+            resolved = reported_path
+        summary = entry.get("summary", {})
+        results[resolved] = CoverageResult(
+            source_file=resolved,
+            percent_covered=float(summary.get("percent_covered", 0.0)),
+            percent_covered_branches=(
+                float(summary["percent_covered_branches"])
+                if "percent_covered_branches" in summary
+                else None
+            ),
+            covered_lines=int(summary.get("covered_lines", 0)),
+            num_statements=int(summary.get("num_statements", 0)),
+            missing_lines=list(entry.get("missing_lines", [])),
+        )
+    return results
+
+
+# ─── Gate ─────────────────────────────────────────────────────────────────────
+
+
+@dataclass
+class GateViolation:
+    """One threshold that a file (or the project) failed."""
+
+    scope: str
+    check: str
+    actual: float
+    threshold: float
+
+    def __str__(self) -> str:
+        return f"{self.scope}: {self.check} {self.actual:.1f} vs threshold {self.threshold:.1f}"
+
+
+@dataclass
+class GateResult:
+    """Outcome of a CI gate run."""
+
+    root: str
+    files: int = 0
+    violations: list[GateViolation] = field(default_factory=list)
+    measured: list[dict] = field(default_factory=list)
+    note: str = ""
+
+    @property
+    def ok(self) -> bool:
+        return not self.violations
+
+    def to_dict(self) -> dict:
+        return {
+            "root": self.root,
+            "files": self.files,
+            "ok": self.ok,
+            "note": self.note,
+            "violations": [
+                {
+                    "scope": v.scope,
+                    "check": v.check,
+                    "actual": v.actual,
+                    "threshold": v.threshold,
+                }
+                for v in self.violations
+            ],
+            "measured": self.measured,
+        }
+
+    def summary(self) -> str:
+        lines = [
+            f"gate: {self.root} — {self.files} file(s), "
+            f"{'PASS' if self.ok else 'FAIL'}"
+        ]
+        if self.note:
+            lines.append(f"  note: {self.note}")
+        for violation in self.violations[:20]:
+            lines.append(f"  {violation}")
+        if len(self.violations) > 20:
+            lines.append(f"  ... and {len(self.violations) - 20} more")
+        return "\n".join(lines)
+
+
+def run_gate(
+    root: str | Path,
+    test_paths: list[str | Path] | None = None,
+    min_coverage: float | None = None,
+    max_high_findings: int | None = None,
+    min_mutation: float | None = None,
+    timeout: int = 300,
+    mutation_runner=None,
+) -> GateResult:
+    """Check a project against thresholds and collect the violations.
+
+    Every check is optional; only the ones given are enforced. Coverage needs
+    ``test_paths``; mutation is slow, so it is only run when ``min_mutation`` is
+    set. Findings come from the offline auditor and always run, because they cost
+    nothing and catching a swallowed exception is worth the microseconds.
+    """
+    from lmtrust.heuristics import heuristic_audit
+
+    root_path = Path(root).resolve()
+    result = GateResult(root=str(root_path))
+    if not root_path.exists():
+        result.note = f"not found: {root_path}"
+        result.violations.append(GateViolation(str(root_path), "exists", 0.0, 1.0))
+        return result
+
+    files = (
+        [root_path]
+        if root_path.is_file()
+        else sorted(p for p in root_path.rglob("*.py") if "__pycache__" not in p.parts)
+    )
+    result.files = len(files)
+
+    coverage_map: dict[str, CoverageResult] = {}
+    if min_coverage is not None:
+        if not test_paths:
+            result.note = "coverage requested but no test paths given"
+        else:
+            scan_root = root_path if root_path.is_dir() else root_path.parent
+            coverage_map = measure_project_coverage(scan_root, test_paths, timeout)
+            if not coverage_map:
+                result.note = "coverage could not be measured (is the coverage package installed?)"
+
+    for file_path in files:
+        try:
+            source = file_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+
+        entry: dict = {"file": str(file_path)}
+        resolved = str(file_path.resolve())
+
+        if min_coverage is not None:
+            coverage = coverage_map.get(resolved)
+            if coverage is None:
+                entry["coverage"] = None
+                result.violations.append(
+                    GateViolation(str(file_path), "coverage(unmeasured)", 0.0, min_coverage)
+                )
+            else:
+                entry["coverage"] = round(coverage.percent_covered, 2)
+                if coverage.percent_covered < min_coverage:
+                    result.violations.append(
+                        GateViolation(
+                            str(file_path), "coverage",
+                            coverage.percent_covered, min_coverage,
+                        )
+                    )
+
+        findings = heuristic_audit(source, str(file_path))
+        high = [f for f in findings if f.severity == "HIGH"]
+        entry["findings"] = len(findings)
+        entry["high"] = len(high)
+        if max_high_findings is not None and len(high) > max_high_findings:
+            result.violations.append(
+                GateViolation(
+                    str(file_path), "high-findings", float(len(high)),
+                    float(max_high_findings),
+                )
+            )
+
+        if min_mutation is not None:
+            runner = mutation_runner or measure_mutations
+            try:
+                mutation = runner(file_path, str(file_path.parent))
+            except (RuntimeError, OSError) as exc:
+                entry["mutation"] = None
+                result.note = result.note or f"mutation unavailable: {exc}"[:200]
+            else:
+                if mutation.ok:
+                    score = mutation.kill_score * 100
+                    entry["mutation"] = round(score, 2)
+                    if score < min_mutation:
+                        result.violations.append(
+                            GateViolation(str(file_path), "mutation", score, min_mutation)
+                        )
+
+        result.measured.append(entry)
+
+    return result
+
+
 # ─── Mutation ─────────────────────────────────────────────────────────────────
 
 

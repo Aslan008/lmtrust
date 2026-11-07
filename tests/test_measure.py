@@ -7,7 +7,6 @@ the numbers.
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 import pytest
@@ -217,6 +216,111 @@ def test_measure_quality_skips_mutation_by_default(sample_project):
     source, test_file = sample_project
     report = measure_quality(source, [test_file])
     assert report.mutation is None
+
+
+# ── gate ───────────────────────────────────────────────────────────────────
+
+
+def test_gate_passes_when_no_threshold_is_breached(sample_project):
+    from lmtrust.measure import run_gate
+
+    source, test_file = sample_project
+    result = run_gate(source, [test_file], min_coverage=1.0)
+    assert result.ok is True
+    assert result.files == 1
+    assert result.violations == []
+
+
+def test_gate_fails_on_low_coverage(sample_project):
+    from lmtrust.measure import run_gate
+
+    source, test_file = sample_project
+    result = run_gate(source, [test_file], min_coverage=99.0)
+    assert result.ok is False
+    assert any(v.check == "coverage" for v in result.violations)
+    assert "FAIL" in result.summary()
+
+
+def test_gate_fails_on_high_severity_findings(tmp_path):
+    """A shell command built from an argument is HIGH, so the gate must stop it."""
+    from lmtrust.measure import run_gate
+
+    target = tmp_path / "risky.py"
+    target.write_text(
+        "import os\n"
+        "def run(cmd):\n"
+        "    return os.system('ls ' + cmd)\n",
+        encoding="utf-8",
+    )
+    result = run_gate(target, max_high_findings=0)
+    assert result.ok is False
+    assert any(v.check == "high-findings" for v in result.violations)
+    assert result.measured[0]["high"] >= 1
+
+
+def test_gate_without_thresholds_always_passes(tmp_path):
+    from lmtrust.measure import run_gate
+
+    target = tmp_path / "anything.py"
+    target.write_text("def f():\n    return 1\n", encoding="utf-8")
+    result = run_gate(target)
+    assert result.ok is True
+
+
+def test_gate_reports_a_missing_path(tmp_path):
+    from lmtrust.measure import run_gate
+
+    result = run_gate(tmp_path / "nope")
+    assert result.ok is False
+    assert "not found" in result.note
+
+
+def test_gate_flags_a_file_the_tests_never_import(tmp_path):
+    """A file nobody imports must not slip through the gate as covered.
+
+    ``coverage --source=<dir>`` reports unimported files at 0%, so they land as
+    ordinary coverage violations rather than being silently absent.
+    """
+    from lmtrust.measure import run_gate
+
+    src = tmp_path / "src"
+    tests = tmp_path / "tests"
+    src.mkdir()
+    tests.mkdir()
+    (src / "used.py").write_text("def a():\n    return 1\n", encoding="utf-8")
+    (src / "unused.py").write_text("def b():\n    return 2\n", encoding="utf-8")
+    (tests / "test_used.py").write_text(
+        f"import sys\nsys.path.insert(0, {str(src)!r})\n"
+        "from used import a\n\ndef test_a():\n    assert a() == 1\n",
+        encoding="utf-8",
+    )
+
+    result = run_gate(src, [tests], min_coverage=10.0)
+    violations = {Path(v.scope).name: v for v in result.violations}
+    assert "unused.py" in violations
+    assert violations["unused.py"].check == "coverage"
+    assert violations["unused.py"].actual == 0.0
+    assert "used.py" not in violations, "the covered file must pass"
+
+
+def test_gate_result_serialises(sample_project):
+    import json
+
+    from lmtrust.measure import run_gate
+
+    source, test_file = sample_project
+    payload = json.loads(json.dumps(run_gate(source, [test_file], min_coverage=99.0).to_dict()))
+    assert payload["ok"] is False
+    assert payload["violations"][0]["check"] == "coverage"
+
+
+def test_measure_project_coverage_reads_several_files_at_once(sample_project):
+    from lmtrust.measure import measure_project_coverage
+
+    source, test_file = sample_project
+    results = measure_project_coverage(source.parent, [test_file])
+    assert results, "the project coverage run must produce something"
+    assert any(Path(path).name == "calc.py" for path in results)
 
 
 def test_measure_mutations_reports_a_missing_tool_instead_of_raising(monkeypatch, tmp_path):
