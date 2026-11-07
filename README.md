@@ -21,6 +21,7 @@ anything here.
 | `prove` — bounded bit-vector SMT | works, with the limits below |
 | `analyze` — LLM extracts assumptions, localized against real bug fixes | **0 of 53** BugsInPy bugs, no better than picking lines at random |
 | `generate` — LLM writes blind-spot tests | **1 test in 29** fails on buggy code and passes on fixed |
+| `generate --expectations` — mines docstrings and existing tests as the source of truth | implemented, **not yet measured**; the hypothesis it tests is that the model lacks a correct expectation, not an assertion |
 
 **Use it for:** finding modules whose tests run code without asserting anything;
 gating a pipeline on coverage and mutation; a free quiet pre-commit lint that
@@ -237,6 +238,10 @@ lmtrust verify <module> [--tests-dir tests/] [--kill-threshold 0.5]
 #   assertions; a mutation score without coverage hides untouched code.
 lmtrust measure <source.py> --tests tests/test_source.py [--mutations] \
                 [--format text|markdown|json] [-o report.md]
+
+# Generate: feeds the project's own docstrings and existing tests into the prompt,
+#   so the test asserts what the code promises instead of the model's guess.
+lmtrust generate <source.py> --expectations tests/ [-t tests/test_source.py]
 
 # Gate: fail the build on thresholds. Exit 0 = pass, 1 = breach.
 #   Every check is optional; only the ones you pass are enforced.
