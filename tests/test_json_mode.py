@@ -10,10 +10,7 @@ from __future__ import annotations
 import json
 from unittest.mock import MagicMock, patch
 
-import pytest
-
-from lmtrust.analyze import OpenAIProvider, _parse_response, analyze_source
-
+from lmtrust.analyze import OpenAIProvider, _parse_response
 
 # ── L0: Smoke ────────────────────────────────────────────────────────────────
 
@@ -126,7 +123,7 @@ class TestBoundary:
             ],
             "invariants": [],
         })
-        assumptions, invariants = _parse_response(json_str)
+        assumptions, _invariants = _parse_response(json_str)
         assert len(assumptions) == 1
         assert assumptions[0].function == "divide"
         assert assumptions[0].severity == "HIGH"
@@ -167,7 +164,7 @@ class TestNegativeSpace:
         """JSON mode output (clean JSON without fences) is parsed correctly."""
         # JSON mode guarantees clean JSON — no markdown fences
         clean_json = '{"assumptions": [{"type": "test", "function": "foo", "line": 1, "description": "x", "violation": "y", "suggested_layer": "L0", "suggested_direction": "D1", "severity": "LOW"}], "invariants": []}'
-        assumptions, invariants = _parse_response(clean_json)
+        assumptions, _invariants = _parse_response(clean_json)
         assert len(assumptions) == 1
         assert assumptions[0].function == "foo"
 

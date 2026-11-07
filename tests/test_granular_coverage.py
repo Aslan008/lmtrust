@@ -9,17 +9,14 @@ from __future__ import annotations
 
 import textwrap
 
-import pytest
-
+from lmtrust.analyze import AnalysisResult, Assumption
 from lmtrust.coverage import (
     CoverageMatrix,
     TestItem,
-    analyze_coverage_string,
     _extract_target_functions,
+    analyze_coverage_string,
 )
-from lmtrust.analyze import AnalysisResult, Assumption, Invariant
-from lmtrust.map import map_assumptions, BlindSpotReport
-
+from lmtrust.map import map_assumptions
 
 # ── Helpers ────────────────────────────────────────────────────────────────
 

@@ -11,12 +11,12 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+
 import pytest
 
 from lmtrust.coverage import CoverageMatrix, TestItem
 from lmtrust.report import ScaffoldInfo, generate_report, write_report
 from lmtrust.verify import VerifyResult
-
 
 # ── Markdown Report Details ───────────────────────────────────────────────────
 

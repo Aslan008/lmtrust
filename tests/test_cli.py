@@ -10,12 +10,10 @@ import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import pytest
 from click.testing import CliRunner
 
+from lmtrust.analyze import CallableProvider
 from lmtrust.cli import cli
-from lmtrust.analyze import CallableProvider, AnalysisResult, Assumption, Invariant
-
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 

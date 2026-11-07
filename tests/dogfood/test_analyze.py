@@ -23,7 +23,6 @@ from lmtrust.analyze import (
     analyze_source,
 )
 
-
 # ── L0: Smoke ──────────────────────────────────────────────────────────────────
 
 

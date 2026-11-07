@@ -15,8 +15,7 @@ with mocks). We focus on parse_mutmut_results, VerifyResult, and format_result.
 
 import pytest
 
-from lmtrust.verify import VerifyResult, parse_mutmut_results, format_result
-
+from lmtrust.verify import VerifyResult, format_result, parse_mutmut_results
 
 # ── L0: Smoke — "is it even alive?" ──────────────────────────────────────────
 

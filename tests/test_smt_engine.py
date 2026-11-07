@@ -59,7 +59,7 @@ class _FakeBitVec:
         self.name = name
         self.bits = bits
 
-    def _term(self, other) -> "_FakeBitVec":
+    def _term(self, other) -> _FakeBitVec:
         return self
 
     __ge__ = __le__ = __gt__ = __lt__ = __eq__ = __ne__ = _term

@@ -2,13 +2,11 @@
 from __future__ import annotations
 
 import json
-import time
-from pathlib import Path
 
 import pytest
 
-from lmtrust.cache import CacheProvider, DEFAULT_CACHE_DIR
 from lmtrust.analyze import CallableProvider
+from lmtrust.cache import CacheProvider
 
 
 class TestCacheSmoke:

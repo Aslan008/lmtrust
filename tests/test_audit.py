@@ -3,21 +3,19 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
+
 import pytest
 
 from lmtrust.analyze import (
     AnalyzeError,
     AuditResult,
     CallableProvider,
-    DiagnosticFinding,
     DiagnosticKind,
     audit_file,
     audit_source,
 )
 from lmtrust.audit import (
     format_audit_terminal,
-    format_combined_sarif,
     run_audit,
     write_audit_report,
 )

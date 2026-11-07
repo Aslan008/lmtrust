@@ -8,10 +8,8 @@ Covers:
 - L9: _derive_module_import with Windows-style path -> works with Path
 """
 
-import pytest
 
 from lmtrust.cli import _derive_module_import
-
 
 # -- L0: Basic import derivation ----------------------------------------------
 

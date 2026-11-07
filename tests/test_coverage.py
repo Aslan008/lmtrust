@@ -1,17 +1,16 @@
 """tests/test_coverage.py — dogfood tests for coverage.py."""
 
-import pytest
+
+import ast
 
 from lmtrust.coverage import (
     CoverageMatrix,
     TestItem,
-    analyze_coverage_string,
     _extract_marker,
-    _infer_layer,
     _infer_direction,
+    _infer_layer,
+    analyze_coverage_string,
 )
-import ast
-
 
 # ── Marker extraction ────────────────────────────────────────────────────────
 

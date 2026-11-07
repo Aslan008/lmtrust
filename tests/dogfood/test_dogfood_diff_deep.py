@@ -15,21 +15,21 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+
 import pytest
 
 from lmtrust.diff import (
-    get_changed_files,
-    get_changed_functions,
+    _all_function_names,
     _find_git_root,
+    _functions_containing_lines,
     _is_git_tracked,
     _is_new_file_diff,
     _parse_hunk_new_lines,
-    _all_function_names,
-    _functions_containing_lines,
+    get_changed_files,
+    get_changed_functions,
 )
-from lmtrust.profiles.python import PythonProfile
 from lmtrust.profiles.csharp import CSharpProfile
-
+from lmtrust.profiles.python import PythonProfile
 
 # ── Changed Files ─────────────────────────────────────────────────────────────
 

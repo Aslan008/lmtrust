@@ -6,33 +6,33 @@ the lmtrust framework itself.
 """
 from __future__ import annotations
 
+import ast
 import gc
 import io
+import json
 import os
 import sys
-import time
-import json
-import ast
 import tempfile
+import time
 import weakref
 from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
+from lmtrust.analyze import AnalysisResult, Assumption, CallableProvider, Invariant
 from lmtrust.coverage import (
-    analyze_coverage,
+    DIRECTIONS,
+    LAYERS,
     CoverageMatrix,
     TestItem,
-    LAYERS,
-    DIRECTIONS,
+    analyze_coverage,
 )
-from lmtrust.verify import parse_mutmut_results, VerifyResult, run_mutmut
-from lmtrust.scaffold import scaffold_tests, extract_functions
-from lmtrust.map import map_assumptions, BlindSpot, BlindSpotReport
-from lmtrust.analyze import Assumption, Invariant, AnalysisResult, CallableProvider
-from lmtrust.generate import generate_tests, GeneratedTests
-from lmtrust.report import generate_report, write_report, ScaffoldInfo
+from lmtrust.generate import GeneratedTests, generate_tests
+from lmtrust.map import BlindSpot, BlindSpotReport, map_assumptions
+from lmtrust.report import ScaffoldInfo, generate_report, write_report
+from lmtrust.scaffold import extract_functions, scaffold_tests
+from lmtrust.verify import VerifyResult, parse_mutmut_results, run_mutmut
 
 
 def _mk_item(name="test_a", layer="L0", direction="D1", class_name="TestA", lineno=1):
@@ -204,8 +204,9 @@ class TestResourceNegativeSpace:
     @pytest.mark.lmtrust(layer="L9", direction="D5")
     def test_no_tempfile_cleanup_test_exists(self):
         """Verify: we acknowledge that tempfile cleanup in generate_file is untested."""
-        from lmtrust.generate import generate_file
         import inspect
+
+        from lmtrust.generate import generate_file
         src = inspect.getsource(generate_file)
         assert "tmp_path" in src or "output_dir" in src or "tempfile" in src or "output" in src
 
@@ -515,8 +516,9 @@ class TestSecurityNegativeSpace:
     @pytest.mark.lmtrust(layer="L9", direction="D8")
     def test_no_prompt_injection_test_for_llm(self):
         """Verify: we don't test LLM prompt injection in analyze/generate."""
-        from lmtrust.analyze import analyze_source
         import inspect
+
+        from lmtrust.analyze import analyze_source
         src = inspect.getsource(analyze_source)
         assert "system" in src.lower() or "prompt" in src.lower()
 

@@ -11,9 +11,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from lmtrust.report import generate_report, ScaffoldInfo
 from lmtrust.analyze import OpenAIProvider
-
+from lmtrust.report import ScaffoldInfo, generate_report
 
 # ── L0: Smoke ────────────────────────────────────────────────────────────────
 

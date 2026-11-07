@@ -13,12 +13,11 @@ from __future__ import annotations
 import pytest
 
 from lmtrust.verify import (
-    parse_mutmut_results,
     VerifyResult,
     format_result,
+    parse_mutmut_results,
     run_mutmut,
 )
-
 
 # ── B13 (HIGH): run_mutmut with proc.stdout=None ──────────────────────────────
 

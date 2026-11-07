@@ -5,16 +5,13 @@ Two test tiers:
   2. Integration tests (real syn tool) — verify actual Rust analysis via built lmtrust-rust binary.
 """
 
-import json
-import subprocess
 from pathlib import Path
 
 import pytest
 
-from lmtrust.profiles import get_profile, detect_language
+from lmtrust.profile import FunctionInfo, TestError
+from lmtrust.profiles import detect_language, get_profile
 from lmtrust.profiles.rust import RustProfile
-from lmtrust.profile import FunctionInfo, TestError, TestRunResult
-
 
 # ─── Fixtures ─────────────────────────────────────────────────────────────────
 

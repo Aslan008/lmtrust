@@ -24,7 +24,8 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
-from hypothesis import given, settings, strategies as st
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from lmtrust.analyze import (
     AuditResult,
@@ -45,7 +46,6 @@ from lmtrust.smt_solver import (
     SMTVerificationEngine,
     is_smt_available,
 )
-
 
 # ═════════════════════════════════════════════════════════════════════════════
 # L0: Smoke — «Оно вообще живое?»

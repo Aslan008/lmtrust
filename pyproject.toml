@@ -105,6 +105,11 @@ ignore = [
 # (planted bugs, deliberately broken snippets).
 "tests/dogfood/*" = ["E", "F", "B", "SIM", "UP", "RUF"]
 
+# Test prose is prose: an en dash or a multiplication sign in a docstring is not
+# a confusable identifier. Mutable class attributes are how parametrisation
+# tables are written in tests on purpose.
+"tests/*" = ["RUF002", "RUF003", "RUF012"]
+
 # ─── Types ────────────────────────────────────────────────────────────────────
 [tool.mypy]
 python_version = "3.10"

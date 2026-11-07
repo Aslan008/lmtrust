@@ -8,20 +8,16 @@ from __future__ import annotations
 
 import ast
 import textwrap
-from pathlib import Path
-from unittest.mock import MagicMock, patch
 
 import pytest
 
+from lmtrust.analyze import CallableProvider
 from lmtrust.generate import (
     BatchResult,
     GeneratedTests,
     _merge_imports,
     generate_batch,
-    generate_tests,
 )
-from lmtrust.analyze import AnalysisResult, Assumption, CallableProvider, LLMProvider
-
 
 # ── L0: Smoke ────────────────────────────────────────────────────────────────
 
@@ -302,7 +298,7 @@ class TestNegativeSpace:
         provider = CallableProvider(mock_complete)
 
         out_dir = tmp_path / "out"
-        result = generate_batch(
+        generate_batch(
             [str(src1), str(src2)],
             provider,
             output_dir=str(out_dir),

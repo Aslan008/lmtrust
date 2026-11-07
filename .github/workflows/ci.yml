@@ -28,7 +28,7 @@ jobs:
           pip install -e ".[dev]"
 
       - name: Ruff (rule set pinned in pyproject.toml)
-        run: ruff check src/lmtrust
+        run: ruff check src/lmtrust benchmarks tests
 
       - name: Mypy
         run: mypy

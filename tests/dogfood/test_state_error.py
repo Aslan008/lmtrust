@@ -18,27 +18,27 @@ from pathlib import Path
 
 import pytest
 
-from lmtrust.coverage import (
-    CoverageMatrix,
-    TestItem,
-    LAYERS,
-    DIRECTIONS,
-    analyze_coverage,
-)
-from lmtrust.verify import VerifyResult
-from lmtrust.map import BlindSpot, BlindSpotReport, map_assumptions
-from lmtrust.generate import GeneratedTests, GenerateError, generate_tests
 from lmtrust.analyze import (
-    Assumption,
-    Invariant,
     AnalysisResult,
     AnalyzeError,
+    Assumption,
     CallableProvider,
-    analyze_source,
+    Invariant,
     analyze_file,
+    analyze_source,
 )
 from lmtrust.cache import CacheProvider
-from lmtrust.report import generate_report, write_report, ScaffoldInfo
+from lmtrust.coverage import (
+    DIRECTIONS,
+    LAYERS,
+    CoverageMatrix,
+    TestItem,
+    analyze_coverage,
+)
+from lmtrust.generate import GeneratedTests, GenerateError, generate_tests
+from lmtrust.map import BlindSpot, BlindSpotReport, map_assumptions
+from lmtrust.report import ScaffoldInfo, generate_report, write_report
+from lmtrust.verify import VerifyResult
 
 
 def _mock_provider(response: str = "{}"):

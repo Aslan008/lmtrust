@@ -3,19 +3,13 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
-import pytest
 
 from lmtrust.analyze import (
-    AnalyzeError,
     CallableProvider,
     PolishResult,
-    PolishSuggestion,
-    polish_file,
     polish_source,
 )
 from lmtrust.polish import (
-    format_polish_diff,
     format_polish_terminal,
     run_polish,
     write_polish_report,

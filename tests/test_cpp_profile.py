@@ -5,16 +5,13 @@ Two test tiers:
   2. Integration tests (real lmtrust-cpp tool) — verify actual C++ analysis via built lmtrust-cpp binary.
 """
 
-import json
-import subprocess
 from pathlib import Path
 
 import pytest
 
-from lmtrust.profiles import get_profile, detect_language
+from lmtrust.profile import FunctionInfo, TestError
+from lmtrust.profiles import detect_language, get_profile
 from lmtrust.profiles.cpp import CppProfile
-from lmtrust.profile import FunctionInfo, TestError, TestRunResult
-
 
 # ─── Fixtures ─────────────────────────────────────────────────────────────────
 

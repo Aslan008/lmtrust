@@ -9,12 +9,12 @@ Functions: BlindSpot, BlindSpotReport, map_assumptions
 
 import copy
 import json
+
 import pytest
 
-from lmtrust.map import BlindSpot, BlindSpotReport, map_assumptions
-from lmtrust.analyze import Assumption, Invariant, AnalysisResult
+from lmtrust.analyze import AnalysisResult, Assumption, Invariant
 from lmtrust.coverage import CoverageMatrix, TestItem
-
+from lmtrust.map import BlindSpot, BlindSpotReport, map_assumptions
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Helpers — build test assumptions / coverage matrices

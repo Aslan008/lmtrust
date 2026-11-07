@@ -3,20 +3,15 @@
 import ast
 import os
 
-import pytest
-
 from lmtrust.scaffold import (
-    FunctionInfo,
-    ScaffoldResult,
-    extract_functions,
-    auto_detect_layers,
-    scaffold_tests,
-    _detect_stateful_classes,
     _detect_file_io,
     _detect_pure_functions,
+    _detect_stateful_classes,
     _generate_skeleton,
+    auto_detect_layers,
+    extract_functions,
+    scaffold_tests,
 )
-
 
 # ── extract_functions ────────────────────────────────────────────────────────
 

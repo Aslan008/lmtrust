@@ -20,7 +20,6 @@ z3 = pytest.importorskip("z3", reason="z3-solver is the optional [prove] extra")
 
 from lmtrust.backends import z3_backend  # noqa: E402  (after importorskip)
 
-
 # ── The bundled backend ─────────────────────────────────────────────────────
 
 

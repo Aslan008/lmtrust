@@ -15,22 +15,21 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from lmtrust.analyze import (
+    AnalysisResult,
+    AnalyzeError,
+    Assumption,
+    CallableProvider,
+    Invariant,
+    _parse_response,
+    _strip_fences,
+    analyze_source,
+)
 from lmtrust.coverage import (
     CoverageMatrix,
     TestItem,
     analyze_coverage,
     analyze_coverage_string,
-)
-from lmtrust.verify import VerifyResult, run_mutmut
-from lmtrust.analyze import (
-    CallableProvider,
-    Assumption,
-    Invariant,
-    AnalysisResult,
-    AnalyzeError,
-    analyze_source,
-    _parse_response,
-    _strip_fences,
 )
 from lmtrust.generate import (
     GeneratedTests,
@@ -38,8 +37,8 @@ from lmtrust.generate import (
     generate_tests,
 )
 from lmtrust.map import BlindSpot, BlindSpotReport, map_assumptions
-from lmtrust.report import generate_report, ScaffoldInfo
-
+from lmtrust.report import ScaffoldInfo, generate_report
+from lmtrust.verify import VerifyResult, run_mutmut
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Helpers

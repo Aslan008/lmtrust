@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from click.testing import CliRunner
-import pytest
 
 from lmtrust.cli import cli
 

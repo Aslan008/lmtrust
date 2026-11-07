@@ -11,9 +11,9 @@ Covers:
 
 import pytest
 
-from lmtrust.analyze import AnalysisResult, Assumption, Invariant
+from lmtrust.analyze import AnalysisResult, Assumption
 from lmtrust.coverage import CoverageMatrix, TestItem
-from lmtrust.map import BlindSpot, BlindSpotReport, map_assumptions
+from lmtrust.map import map_assumptions
 
 
 def _make_assumption(layer="L4", direction="D1", severity="HIGH", function="f"):

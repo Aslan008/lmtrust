@@ -6,23 +6,21 @@ function detection, and edge cases (new files, no changes, syntax errors).
 
 from __future__ import annotations
 
-import os
 import subprocess
 import textwrap
 from pathlib import Path
 
 import pytest
 
+from lmtrust.analyze import _build_user_prompt, analyze_source
 from lmtrust.diff import (
-    get_changed_files,
-    get_changed_functions,
-    _parse_hunk_new_lines,
-    _is_new_file_diff,
     _all_function_names,
     _functions_containing_lines,
+    _is_new_file_diff,
+    _parse_hunk_new_lines,
+    get_changed_files,
+    get_changed_functions,
 )
-from lmtrust.analyze import _build_user_prompt, analyze_source, AnalysisResult
-
 
 # ── Fixtures ───────────────────────────────────────────────────────────────
 

@@ -10,8 +10,7 @@ import json
 import time
 from pathlib import Path
 
-from tests.dogfood.mutation_runner import run_mutation_test, MutationReport
-
+from tests.dogfood.mutation_runner import MutationReport, run_mutation_test
 
 MODULES_TO_TEST: list[dict] = [
     {

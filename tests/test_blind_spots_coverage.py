@@ -12,18 +12,15 @@ import ast
 import pytest
 
 from lmtrust.coverage import (
-    LAYERS,
     DIRECTIONS,
+    LAYERS,
     CoverageMatrix,
-    TestItem,
-    analyze_coverage_string,
-    analyze_coverage,
-    _parse_test_file,
     _extract_marker,
     _infer_direction,
-    _infer_layer,
+    _parse_test_file,
+    analyze_coverage,
+    analyze_coverage_string,
 )
-
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 

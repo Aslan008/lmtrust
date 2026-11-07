@@ -20,7 +20,6 @@ from lmtrust.sandbox import (
     run_pytest_sandbox,
 )
 
-
 # ── PytestError dataclass ─────────────────────────────────────────────────────
 
 

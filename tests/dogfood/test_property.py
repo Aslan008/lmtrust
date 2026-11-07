@@ -13,12 +13,11 @@ import json
 
 import pytest
 
-from lmtrust.coverage import CoverageMatrix, TestItem, LAYERS, DIRECTIONS
-from lmtrust.verify import VerifyResult
-from lmtrust.map import BlindSpot, BlindSpotReport, map_assumptions
+from lmtrust.analyze import AnalysisResult, Assumption, Invariant
+from lmtrust.coverage import DIRECTIONS, LAYERS, CoverageMatrix, TestItem
 from lmtrust.generate import GeneratedTests
-from lmtrust.analyze import Assumption, Invariant, AnalysisResult
-
+from lmtrust.map import BlindSpot, BlindSpotReport, map_assumptions
+from lmtrust.verify import VerifyResult
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Helpers — build test data

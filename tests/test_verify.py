@@ -4,19 +4,19 @@ Unit tests mock subprocess (via injectable runner). Integration test
 with real mutmut is marked @pytest.mark.slow.
 """
 
-import pytest
 from unittest.mock import MagicMock
+
+import pytest
 
 from lmtrust.verify import (
     VerifyResult,
+    _is_windows,
+    _to_wsl_path,
+    _wsl_available,
+    format_result,
     parse_mutmut_results,
     run_mutmut,
-    format_result,
-    _is_windows,
-    _wsl_available,
-    _to_wsl_path,
 )
-
 
 # ── VerifyResult dataclass ───────────────────────────────────────────────────
 

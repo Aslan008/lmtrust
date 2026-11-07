@@ -11,20 +11,17 @@ import sys
 import pytest
 
 from lmtrust.scaffold import (
-    extract_functions,
-    _extract_params,
-    auto_detect_layers,
-    _detect_stateful_classes,
+    FunctionInfo,
     _detect_file_io,
     _detect_pure_functions,
-    _load_template,
+    _detect_stateful_classes,
+    _extract_params,
     _generate_skeleton,
+    _load_template,
+    auto_detect_layers,
+    extract_functions,
     scaffold_tests,
-    FunctionInfo,
-    ScaffoldResult,
-    ALL_LAYERS,
 )
-
 
 # ── L0 Smoke ──────────────────────────────────────────────────────────────────
 

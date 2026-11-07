@@ -23,8 +23,9 @@ from lmtrust.analyze import (
     Invariant,
 )
 from lmtrust.generate import (
-    GenerateError,
+    MAX_RETRIES,
     GeneratedTests,
+    GenerateError,
     _build_generation_prompt,
     _build_retry_prompt,
     _build_runtime_retry_prompt,
@@ -35,11 +36,9 @@ from lmtrust.generate import (
     _runtime_heal_loop,
     generate_file,
     generate_tests,
-    MAX_RETRIES,
 )
-from lmtrust.sandbox import PytestError
 from lmtrust.map import BlindSpot
-
+from lmtrust.sandbox import PytestError
 
 # ── Helper builders ───────────────────────────────────────────────────────────
 #
@@ -801,7 +800,6 @@ class TestSelfHealing:
     @pytest.mark.lmtrust(layer="L1", direction="D7")
     def test_self_healing_max_retries_constant(self):
         """``MAX_RETRIES`` is 3."""
-        from lmtrust.generate import MAX_RETRIES
         assert MAX_RETRIES == 3
 
     @pytest.mark.lmtrust(layer="L4", direction="D3")
@@ -817,7 +815,6 @@ class TestSelfHealing:
         bsp = [make_blind_spot()]
         with pytest.raises(GenerateError):
             generate_tests(bsp, _SAMPLE_SOURCE, provider)
-        from lmtrust.generate import MAX_RETRIES
         assert call_count[0] == MAX_RETRIES
 
     @pytest.mark.lmtrust(layer="L0", direction="D7")

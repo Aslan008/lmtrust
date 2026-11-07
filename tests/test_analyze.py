@@ -6,13 +6,12 @@ All LLM calls are mocked via CallableProvider — no real API calls.
 from __future__ import annotations
 
 import json
-import os
 import warnings
-from pathlib import Path
 
 import pytest
 
 from lmtrust.analyze import (
+    _SYSTEM_PROMPT,
     AnalysisResult,
     AnalyzeError,
     Assumption,
@@ -25,11 +24,9 @@ from lmtrust.analyze import (
     _parse_invariant,
     _parse_response,
     _strip_fences,
-    _SYSTEM_PROMPT,
     analyze_file,
     analyze_source,
 )
-
 
 # ── Fixtures ───────────────────────────────────────────────────────────────────
 
@@ -352,7 +349,7 @@ class TestParseResponse:
 
     def test_with_fences(self):
         text = f'```json\n{VALID_RESPONSE}\n```'
-        assumptions, invariants = _parse_response(text)
+        assumptions, _invariants = _parse_response(text)
         assert len(assumptions) == 2
 
     def test_malformed_json_raises(self):
@@ -393,12 +390,12 @@ class TestParseResponse:
         }
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            assumptions, invariants = _parse_response(json.dumps(data))
+            assumptions, _invariants = _parse_response(json.dumps(data))
         assert len(assumptions) == 1
 
     def test_non_dict_entries_skipped(self):
         data = {"assumptions": ["not a dict", 42, None], "invariants": []}
-        assumptions, invariants = _parse_response(json.dumps(data))
+        assumptions, _invariants = _parse_response(json.dumps(data))
         assert assumptions == []
 
 
@@ -465,7 +462,7 @@ class TestAnalyzeSource:
         def fn(sys, usr):
             received.append((sys, usr))
             return EMPTY_RESPONSE
-        result = analyze_source("x = 1", "test.py", provider=CallableProvider(fn))
+        analyze_source("x = 1", "test.py", provider=CallableProvider(fn))
         assert len(received) == 1
         assert "blind spot" in received[0][0].lower()
         assert "test.py" in received[0][1]

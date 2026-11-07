@@ -10,33 +10,32 @@ Every test method carries an @pytest.mark.lmtrust marker.
 import pytest
 
 from lmtrust.analyze import (
-    Assumption,
-    Invariant,
     AnalysisResult,
+    Assumption,
     CallableProvider,
+    Invariant,
+)
+from lmtrust.coverage import (
+    DIRECTIONS,
+    LAYERS,
+    CoverageMatrix,
+    TestItem,
+    analyze_coverage_string,
+)
+from lmtrust.generate import (
+    GeneratedTests,
+    generate_file,
+    generate_tests,
 )
 from lmtrust.map import (
     BlindSpot,
     BlindSpotReport,
     map_assumptions,
 )
-from lmtrust.generate import (
-    GeneratedTests,
-    generate_tests,
-    generate_file,
-)
-from lmtrust.coverage import (
-    CoverageMatrix,
-    TestItem,
-    LAYERS,
-    DIRECTIONS,
-    analyze_coverage_string,
-)
 from lmtrust.report import (
-    generate_report,
     ScaffoldInfo,
+    generate_report,
 )
-
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Helpers — build test data without boilerplate

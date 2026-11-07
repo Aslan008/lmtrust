@@ -11,11 +11,10 @@ Covers:
 from __future__ import annotations
 
 import json
-from pathlib import Path
+
 import pytest
 
 from lmtrust.analyze import (
-    AuditResult,
     CallableProvider,
     DiagnosticFinding,
     DiagnosticKind,
@@ -28,9 +27,7 @@ from lmtrust.heal import (
     heal_file,
 )
 from lmtrust.profiles.csharp import CSharpProfile
-from lmtrust.profiles.python import PythonProfile
 from lmtrust.profiles.rust import RustProfile
-
 
 # ── L0: TestSmoke ─────────────────────────────────────────────────────────────
 

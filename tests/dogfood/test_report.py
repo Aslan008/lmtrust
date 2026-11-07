@@ -6,10 +6,9 @@ import json
 
 import pytest
 
-from lmtrust.report import generate_report, write_report, ScaffoldInfo
 from lmtrust.coverage import CoverageMatrix, TestItem
+from lmtrust.report import ScaffoldInfo, generate_report, write_report
 from lmtrust.verify import VerifyResult
-
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 

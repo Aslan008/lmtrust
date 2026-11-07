@@ -17,13 +17,13 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+
 import pytest
 from click.testing import CliRunner
 
-from lmtrust.cli import cli, _derive_module_import
-from lmtrust.analyze import AnalysisResult, Assumption, Invariant, CallableProvider
+from lmtrust.analyze import AnalysisResult, Assumption, CallableProvider, Invariant
+from lmtrust.cli import _derive_module_import, cli
 from lmtrust.verify import VerifyResult
-
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 

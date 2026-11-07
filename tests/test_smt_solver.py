@@ -15,10 +15,8 @@ import pytest
 from lmtrust.smt_solver import (
     SMTResult,
     SMTVerificationEngine,
-    get_smt_module,
     is_smt_available,
 )
-
 
 # ── L0: Smoke & Data Structures ───────────────────────────────────────────────
 

@@ -17,7 +17,6 @@ from lmtrust.analyze import AnalysisResult, Assumption, Invariant
 from lmtrust.coverage import CoverageMatrix, TestItem
 from lmtrust.map import BlindSpot, BlindSpotReport, map_assumptions
 
-
 # ── Helper builders ───────────────────────────────────────────────────────────
 #
 # Small factory functions so every test builds real dataclass instances

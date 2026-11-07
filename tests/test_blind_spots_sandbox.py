@@ -13,13 +13,11 @@ from __future__ import annotations
 import pytest
 
 from lmtrust.sandbox import (
-    PytestError,
     PytestResult,
     format_errors_for_prompt,
     parse_pytest_output,
     run_pytest_sandbox,
 )
-
 
 # ─── L0 Smoke ──────────────────────────────────────────────────────────────────
 

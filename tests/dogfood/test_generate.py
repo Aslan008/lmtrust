@@ -10,23 +10,22 @@ Functions: GeneratedTests, generate_tests, _parse_generated_code,
 
 import pytest
 
+from lmtrust.analyze import (
+    AnalysisResult,
+    Assumption,
+    CallableProvider,
+    Invariant,
+)
 from lmtrust.generate import (
     GeneratedTests,
     GenerateError,
-    generate_tests,
-    _parse_generated_code,
+    _build_generation_prompt,
     _count_test_functions,
     _extract_markers,
-    _build_generation_prompt,
-)
-from lmtrust.analyze import (
-    CallableProvider,
-    Assumption,
-    Invariant,
-    AnalysisResult,
+    _parse_generated_code,
+    generate_tests,
 )
 from lmtrust.map import BlindSpot
-
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Helpers

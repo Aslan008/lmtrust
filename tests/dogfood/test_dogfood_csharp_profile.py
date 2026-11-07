@@ -13,6 +13,7 @@ Tests all methods and edge cases of CSharpProfile (LanguageProfile protocol impl
 from __future__ import annotations
 
 from pathlib import Path
+
 import pytest
 
 from lmtrust.profile import FunctionInfo, TestError, TestRunResult

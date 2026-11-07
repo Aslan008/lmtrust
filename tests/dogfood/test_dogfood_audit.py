@@ -1,8 +1,9 @@
 """test_dogfood_audit.py — Dogfood tests for audit, polish, and diagnostic findings across layers and directions."""
 
 import json
-import pytest
 from pathlib import Path
+
+import pytest
 
 from lmtrust.analyze import (
     CallableProvider,

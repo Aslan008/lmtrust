@@ -9,22 +9,22 @@ Functions: _extract_marker, _infer_direction, _infer_layer,
 """
 
 import ast
-import pytest
 from pathlib import Path
 
+import pytest
+
 from lmtrust.coverage import (
+    DIRECTIONS,
+    LAYERS,
     CoverageMatrix,
     TestItem,
-    analyze_coverage,
-    analyze_coverage_string,
     _extract_marker,
     _infer_direction,
     _infer_layer,
     _parse_test_file,
-    LAYERS,
-    DIRECTIONS,
+    analyze_coverage,
+    analyze_coverage_string,
 )
-
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # L0: Smoke — «Оно вообще живое?»

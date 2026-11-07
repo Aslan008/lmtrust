@@ -20,9 +20,6 @@ import pytest
 
 from lmtrust.analyze import (
     AnalyzeError,
-    Assumption,
-    CallableProvider,
-    Invariant,
     _parse_assumption,
     _parse_response,
     _strip_fences,
@@ -109,7 +106,7 @@ class TestParseResponseNonList:
                              "severity": "HIGH"}],
             "invariants": []
         })
-        assumptions, invariants = _parse_response(text)
+        assumptions, _invariants = _parse_response(text)
         assert len(assumptions) == 1
         assert assumptions[0].type == "range"
 

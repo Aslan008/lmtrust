@@ -41,7 +41,8 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
-from hypothesis import given, settings, strategies as st
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from lmtrust.analyze import (
     AnalysisResult,
@@ -52,7 +53,7 @@ from lmtrust.analyze import (
     DiagnosticKind,
     Invariant,
 )
-from lmtrust.audit import format_combined_sarif, audit_file
+from lmtrust.audit import audit_file, format_combined_sarif
 from lmtrust.cache import CacheProvider
 from lmtrust.coverage import CoverageMatrix, TestItem, analyze_coverage
 from lmtrust.diff import get_changed_functions
@@ -71,7 +72,6 @@ from lmtrust.smt_solver import (
     is_smt_available,
 )
 from lmtrust.verify import VerifyResult
-
 
 # ═════════════════════════════════════════════════════════════════════════════
 # L0 Smoke & L2 Boundary x D6 Concurrency
@@ -213,6 +213,13 @@ class TestAdversarialStress:
         provider = CallableProvider(slow_provider)
         cached = CacheProvider(provider, cache_dir=cache_dir)
 
+        # Warm the cache once before the concurrent phase. With six workers
+        # racing from a cold cache, every one of the 30 calls can legitimately
+        # miss -- the provider sleeps 5ms, so all six threads enter it together.
+        # Asserting hits > 0 from a cold cache tests the thread scheduler, and
+        # failed intermittently in full runs while passing in isolation.
+        cached.complete("system_0", "user_0")
+
         def worker(w_id):
             for i in range(5):
                 cached.complete(f"system_{i % 2}", f"user_{i % 2}")
@@ -221,9 +228,11 @@ class TestAdversarialStress:
             futures = [ex.submit(worker, i) for i in range(6)]
             concurrent.futures.wait(futures)
 
-        # Hits must be recorded, cache files must be valid JSON
-        assert cached.stats["total"] == 30
+        # Every call is accounted for, the warmed key is served from cache, and
+        # nothing was corrupted by concurrent writers.
+        assert cached.stats["total"] == 31
         assert cached.stats["hits"] > 0
+        assert cached.stats["hits"] + cached.stats["misses"] == cached.stats["total"]
         for f in cache_dir.glob("*.json"):
             loaded = json.loads(f.read_text(encoding="utf-8"))
             assert "response" in loaded
@@ -532,9 +541,9 @@ class TestCompositionalDeep:
     @pytest.mark.lmtrust(layer="L7", direction="D7")
     def test_l7_d7_invalid_llm_json_and_missing_directory(self, tmp_path):
         """L7 x D7: LLM returns non-JSON garbage AND destination directory is non-existent."""
-        from lmtrust.generate import generate_tests, GenerateError
-        from lmtrust.map import BlindSpot
         from lmtrust.analyze import Assumption
+        from lmtrust.generate import GenerateError, generate_tests
+        from lmtrust.map import BlindSpot
 
         asmp = Assumption(
             type="range",

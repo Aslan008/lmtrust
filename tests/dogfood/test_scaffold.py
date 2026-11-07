@@ -22,7 +22,6 @@ from lmtrust.scaffold import (
     scaffold_tests,
 )
 
-
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
 

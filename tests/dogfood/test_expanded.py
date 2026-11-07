@@ -9,27 +9,26 @@ from pathlib import Path
 
 import pytest
 
-from lmtrust.coverage import (
-    CoverageMatrix,
-    TestItem,
-    LAYERS,
-    DIRECTIONS,
-    analyze_coverage,
-)
-from lmtrust.verify import VerifyResult
-from lmtrust.map import BlindSpot, BlindSpotReport, map_assumptions
-from lmtrust.generate import GeneratedTests, GenerateError, _parse_generated_code
 from lmtrust.analyze import (
-    Assumption,
-    Invariant,
     AnalysisResult,
     AnalyzeError,
-    _parse_response,
+    Assumption,
+    Invariant,
     _parse_assumption,
+    _parse_response,
     analyze_file,
 )
-from lmtrust.report import generate_report, write_report, ScaffoldInfo
-
+from lmtrust.coverage import (
+    DIRECTIONS,
+    LAYERS,
+    CoverageMatrix,
+    TestItem,
+    analyze_coverage,
+)
+from lmtrust.generate import GeneratedTests, GenerateError, _parse_generated_code
+from lmtrust.map import BlindSpot, BlindSpotReport, map_assumptions
+from lmtrust.report import ScaffoldInfo, generate_report, write_report
+from lmtrust.verify import VerifyResult
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Helpers — build test data
@@ -530,8 +529,8 @@ class TestAdversarialResource:
     @pytest.mark.lmtrust(layer="L4", direction="D5")
     def test_generate_file_nonexistent_source_raises(self, tmp_path):
         """generate_file with non-existent source: raises FileNotFoundError."""
-        from lmtrust.generate import generate_file
         from lmtrust.analyze import CallableProvider
+        from lmtrust.generate import generate_file
 
         analysis = _make_analysis_result(n_assumptions=1)
         provider = CallableProvider(lambda s, u: "def test_x():\n    pass\n")
