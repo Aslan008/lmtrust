@@ -21,6 +21,7 @@ from __future__ import annotations
 import ast
 import warnings
 
+from lmtrust._source import strip_bom
 from lmtrust.analyze import DiagnosticFinding, DiagnosticKind
 
 # Calls that produce attacker-influenced data.
@@ -401,6 +402,7 @@ def taint_audit(source: str, filename: str = "<unknown>") -> list[DiagnosticFind
         raise TypeError(f"source must be a string, got {type(source).__name__}")
     if not source.strip():
         return []
+    source = strip_bom(source)
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", SyntaxWarning)

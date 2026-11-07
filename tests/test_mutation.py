@@ -1,0 +1,217 @@
+"""test_mutation.py — the built-in mutation engine for Windows.
+
+`mutmut` 3.x refuses to run natively on Windows, so `verify`, `measure
+--mutations` and `gate --min-mutation` were all dead there — and worse, reported
+an empty result as a 0.0% kill score, which reads as "your tests are terrible".
+These tests pin the replacement engine.
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from lmtrust.mutation import (
+    Mutation,
+    MutationReport,
+    generate_mutants,
+    run_mutations,
+)
+
+SOURCE = '''def classify(n):
+    """Return a label for n."""
+    if n > 10:
+        return "big"
+    if n == 0:
+        return "zero"
+    return "small"
+
+
+def double(n):
+    flag = True
+    if flag:
+        return n * 2
+    return 0
+'''
+
+
+# ── mutant generation ──────────────────────────────────────────────────────
+
+
+def test_comparisons_are_mutated():
+    operators = {m.operator for m in generate_mutants(SOURCE, "m.py")}
+    assert "compare Gt->>=" in operators
+    assert "compare Eq->!=" in operators
+
+
+def test_arithmetic_is_mutated():
+    mutants = generate_mutants(SOURCE, "m.py")
+    assert any(m.operator.startswith("binop Mult") for m in mutants)
+
+
+def test_booleans_are_mutated():
+    mutants = generate_mutants(SOURCE, "m.py")
+    assert any("constant bool" in m.operator for m in mutants)
+
+
+def test_constants_are_mutated():
+    mutants = generate_mutants(SOURCE, "m.py")
+    numbers = [m for m in mutants if "constant number" in m.operator]
+    assert numbers, "numeric constants must produce mutants"
+    assert all(m.mutated != m.original for m in numbers)
+
+
+def test_a_bom_does_not_produce_zero_mutants():
+    """Windows editors write BOMs; ast.parse rejects them and silently found 0."""
+    assert generate_mutants("\ufeff" + SOURCE, "m.py")
+
+
+def test_every_mutant_differs_from_the_original():
+    for mutant in generate_mutants(SOURCE, "m.py"):
+        assert mutant.mutated != mutant.original
+        assert mutant.line >= 1
+
+
+def test_mutants_have_unique_ids():
+    mutants = generate_mutants(SOURCE, "m.py")
+    assert len({m.mutant_id for m in mutants}) == len(mutants)
+
+
+def test_unparseable_source_yields_no_mutants():
+    assert generate_mutants("def broken(:\n", "m.py") == []
+
+
+def test_empty_source_yields_no_mutants():
+    assert generate_mutants("", "m.py") == []
+
+
+def test_mutation_serialises():
+    mutant = Mutation(index=0, line=3, column=4, operator="compare", original="a > b", mutated="a >= b")
+    payload = json.loads(json.dumps(mutant.to_dict()))
+    assert payload["line"] == 3
+    assert payload["mutated"] == "a >= b"
+
+
+# ── report ─────────────────────────────────────────────────────────────────
+
+
+def test_report_kill_score_ignores_nothing_measured():
+    assert MutationReport(module="m.py").kill_score == 0.0
+
+
+def test_report_counts_timeouts_in_the_denominator():
+    report = MutationReport(module="m.py", total=4, killed=2, survived=1, timeout=1)
+    assert report.kill_score == pytest.approx(0.5)
+
+
+def test_report_summary_reports_failure_clearly():
+    report = MutationReport(module="m.py", ok=False, error="pytest is not installed")
+    assert "unavailable" in report.summary()
+    assert "pytest is not installed" in report.summary()
+
+
+# ── running against a real project (subprocess, but tiny) ──────────────────
+
+
+@pytest.fixture
+def project(tmp_path):
+    src = tmp_path / "calc.py"
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    src.write_text(
+        "def add(a, b):\n    return a + b\n"
+        "\n"
+        "def mul(a, b):\n    return a * b\n",
+        encoding="utf-8",
+    )
+    (tests / "test_calc.py").write_text(
+        "import sys\n"
+        "from pathlib import Path\n"
+        "sys.path.insert(0, str(Path(__file__).parent.parent))\n"
+        "from calc import add, mul\n"
+        "\n"
+        "def test_add():\n    assert add(1, 2) == 3\n"
+        "\n"
+        "def test_mul():\n    assert mul(2, 3) == 6\n",
+        encoding="utf-8",
+    )
+    return src, tests
+
+
+def test_run_mutates_kills_when_the_tests_cover_the_code(project):
+    src, tests = project
+    report = run_mutations(src, [tests], timeout=120)
+    assert report.ok, report.error
+    assert report.total > 0
+    assert report.killed == report.total
+    assert report.survivors == []
+
+
+def test_the_file_is_restored_afterwards(project):
+    src, tests = project
+    before = src.read_bytes()
+    run_mutations(src, [tests], timeout=120)
+    assert src.read_bytes() == before, "a mutation run must never leave the file edited"
+
+
+def test_survivors_are_found_when_a_function_is_untested(tmp_path):
+    src = tmp_path / "calc.py"
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    src.write_text(
+        "def add(a, b):\n    return a + b\n"
+        "\n"
+        "def mul(a, b):\n    return a * b\n",
+        encoding="utf-8",
+    )
+    (tests / "test_calc.py").write_text(
+        "import sys\n"
+        "from pathlib import Path\n"
+        "sys.path.insert(0, str(Path(__file__).parent.parent))\n"
+        "from calc import add\n"
+        "\n"
+        "def test_add():\n    assert add(1, 2) == 3\n",
+        encoding="utf-8",
+    )
+    report = run_mutations(src, [tests], timeout=120)
+    assert report.ok, report.error
+    assert report.survived >= 1, "the untested mul() mutation must survive"
+
+
+def test_a_failing_baseline_is_reported_not_scored(tmp_path):
+    src = tmp_path / "calc.py"
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    src.write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+    (tests / "test_calc.py").write_text(
+        "import sys\n"
+        "from pathlib import Path\n"
+        "sys.path.insert(0, str(Path(__file__).parent.parent))\n"
+        "from calc import add\n"
+        "\n"
+        "def test_add():\n    assert add(1, 2) == 99\n",
+        encoding="utf-8",
+    )
+    report = run_mutations(src, [tests], timeout=120)
+    assert report.ok is False
+    assert "fails on the unmutated code" in report.error
+
+
+def test_missing_module_is_reported(tmp_path):
+    report = run_mutations(tmp_path / "nope.py", [tmp_path], timeout=30)
+    assert report.ok is False
+    assert "not found" in report.error
+
+
+def test_no_tests_given_is_reported(project):
+    src, _tests = project
+    report = run_mutations(src, [], timeout=30)
+    assert report.ok is False
+    assert "no test paths" in report.error
+
+
+def test_max_mutants_caps_the_run(project):
+    src, tests = project
+    report = run_mutations(src, [tests], timeout=120, max_mutants=1)
+    assert report.total == 1

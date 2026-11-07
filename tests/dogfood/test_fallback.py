@@ -194,8 +194,10 @@ def test_standalone():
         not a crash). Uses mock subprocess runner.
         """
         runner = _make_mock_runner_not_installed()
+        # use_wsl=False pins the mutmut command path: with WSL auto-detection an
+        # ordinary Windows box now takes the built-in engine instead.
         with pytest.raises(FileNotFoundError, match="mutmut is not installed"):
-            run_mutmut("mymodule.py", runner=runner)
+            run_mutmut("mymodule.py", runner=runner, use_wsl=False)
 
     # ── analyze.py fallbacks ──────────────────────────────────────────────────
 

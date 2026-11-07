@@ -59,7 +59,7 @@ class CacheProvider:
 
         if self._enabled and cache_file.exists():
             try:
-                entry = json.loads(cache_file.read_text(encoding="utf-8"))
+                entry = json.loads(cache_file.read_text(encoding="utf-8-sig"))
                 with self._lock:
                     self._hits += 1
                 return entry["response"]

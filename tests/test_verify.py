@@ -145,7 +145,7 @@ Survived 2 mutations
 Timeout 0 mutations
 """
         runner = self._make_mock_runner(results_stdout=results_output)
-        result = run_mutmut("mymodule.py", runner=runner)
+        result = run_mutmut("mymodule.py", runner=runner, use_wsl=False)
 
         assert result.killed == 8
         assert result.survived == 2
@@ -159,7 +159,7 @@ Survived 0 mutations
 Timeout 0 mutations
 """
         runner = self._make_mock_runner(results_stdout=results_output)
-        result = run_mutmut("mymodule.py", runner=runner)
+        result = run_mutmut("mymodule.py", runner=runner, use_wsl=False)
 
         assert result.killed == 10
         assert result.survived == 0
@@ -173,13 +173,14 @@ Timeout 0 mutations
         bad_call.stderr = "no command 'run'"
         runner.side_effect = [bad_call]
         with pytest.raises(FileNotFoundError, match="mutmut is not installed"):
-            run_mutmut("mymodule.py", runner=runner)
+            run_mutmut("mymodule.py", runner=runner, use_wsl=False)
 
     def test_runner_called_with_correct_args(self):
         runner = self._make_mock_runner(
             results_stdout="Killed 5 mutations\nSurvived 0 mutations"
         )
-        run_mutmut("src/mymodule.py", tests_dir="tests/", runner=runner)
+        run_mutmut("src/mymodule.py", tests_dir="tests/", runner=runner, use_wsl=False)
+
 
         # First call should be mutmut run with --paths-to-mutate
         first_call = runner.call_args_list[0]

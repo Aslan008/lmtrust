@@ -18,6 +18,7 @@ import re
 import tokenize
 import warnings
 
+from lmtrust._source import strip_bom
 from lmtrust.analyze import DiagnosticFinding, DiagnosticKind
 
 # A pathological file should not produce an unbounded report.
@@ -593,6 +594,9 @@ def heuristic_audit(
     is_python = language == "python" or filename.endswith((".py", ".pyi"))
 
     if is_python:
+        # A UTF-8 BOM is invisible and common on Windows; ast.parse rejects it
+        # and the file would be reported as unparseable. See lmtrust/_source.py.
+        source = strip_bom(source)
         try:
             # Parsing third-party code surfaces its own SyntaxWarnings (invalid
             # escape sequences in regexes). Analysing a file must not spray the

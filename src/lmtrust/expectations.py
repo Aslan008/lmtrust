@@ -19,6 +19,8 @@ import ast
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from lmtrust._source import strip_bom
+
 # Enough material to be useful, small enough not to crowd out the source code.
 DEFAULT_CHAR_LIMIT = 6000
 
@@ -121,7 +123,7 @@ def _names_in(node: ast.AST) -> set[str]:
 
 def _parse(source: str, filename: str) -> ast.Module | None:
     try:
-        return ast.parse(source, filename=filename)
+        return ast.parse(strip_bom(source), filename=filename)
     except (SyntaxError, ValueError, RecursionError):
         return None
 
@@ -212,7 +214,7 @@ def expectations_from_paths(
         for candidate in candidates:
             if candidate.name.startswith("test") or "test" in candidate.parts:
                 try:
-                    test_sources[str(candidate)] = candidate.read_text(encoding="utf-8")
+                    test_sources[str(candidate)] = candidate.read_text(encoding="utf-8-sig")
                 except (OSError, UnicodeDecodeError):
                     continue
     return collect_expectations(source_code, test_sources, filename=filename)

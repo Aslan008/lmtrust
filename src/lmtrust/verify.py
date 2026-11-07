@@ -236,9 +236,13 @@ def run_mutmut(
     VerifyResult (graceful degradation).
     """
     # ── WSL routing on Windows ──────────────────────────────────────────────
-    if use_wsl is None:
-        # Auto-detect: use real _run_command for WSL checks, NOT the injected
-        # runner (which is mocked in tests and only expects mutmut commands).
+    # Whether the caller chose, or we fell back because WSL is absent: an
+    # auto-detected "no WSL" must reach the built-in engine, while an explicit
+    # use_wsl=False keeps the old direct-mutmut behaviour.
+    auto_detect = use_wsl is None
+    if auto_detect:
+        # Use real _run_command for WSL checks, NOT the injected runner (which
+        # is mocked in tests and only expects mutmut commands).
         use_wsl = _is_windows() and _wsl_available()
 
     if use_wsl:
@@ -251,34 +255,36 @@ def run_mutmut(
             f"--paths-to-mutate={module}",
         ]
         results_cmd = ["wsl", "python3", "-m", "mutmut", "results"]
-    elif _is_windows() and not use_wsl and use_wsl is not None:
-        # Windows without WSL — but use_wsl was explicitly set to False,
-        # so the caller knows what they're doing. Use direct commands.
+    elif _is_windows() and not use_wsl and not auto_detect:
+        # Windows, use_wsl explicitly False: the caller knows what they want,
+        # so use direct mutmut commands.
         run_cmd = [
             sys.executable, "-m", "mutmut", "run",
             f"--paths-to-mutate={module}",
         ]
         results_cmd = [sys.executable, "-m", "mutmut", "results"]
     elif _is_windows():
-        # Windows, auto-detect, WSL not available — graceful degradation
-        try:
-            import click
-            click.secho(
-                "⚠️  mutmut does not support native Windows. "
-                "Install WSL and run 'wsl pip install mutmut' to enable "
-                "mutation testing. Skipping verify step.",
-                fg="yellow",
-                err=True,
-            )
-        except ImportError:
-            import sys as _sys
-            print(
-                "Warning: mutmut requires WSL on Windows. "
-                "Install WSL and run 'wsl pip install mutmut'. "
-                "Skipping verify step.",
-                file=_sys.stderr,
-            )
-        return VerifyResult()
+        # mutmut 3.x refuses to start natively on Windows, and reporting an
+        # empty result as a 0.0% kill score reads as "your tests are terrible"
+        # rather than "nothing was measured". Use the built-in engine instead.
+        from lmtrust.mutation import run_mutations
+
+        report = run_mutations(module, [tests_dir])
+        if not report.ok:
+            try:
+                import click
+
+                click.secho(f"⚠️  mutation testing unavailable: {report.error}", fg="yellow", err=True)
+            except ImportError:
+                print(f"Warning: mutation testing unavailable: {report.error}")
+        return VerifyResult(
+            killed=report.killed,
+            survived=report.survived,
+            timeout=report.timeout,
+            skipped=max(0, report.total - report.killed - report.survived - report.timeout),
+            survived_ids=[m.mutant_id for m in report.survivors],
+            raw_output=report.summary(),
+        )
     else:
         # Non-Windows — direct commands
         run_cmd = [

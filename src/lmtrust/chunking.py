@@ -17,6 +17,7 @@ from __future__ import annotations
 import ast
 from dataclasses import dataclass, field
 
+from lmtrust._source import strip_bom
 from lmtrust.generate import GeneratedTests, _merge_imports, generate_tests
 from lmtrust.map import BlindSpot
 from lmtrust.profile import LanguageProfile
@@ -93,6 +94,7 @@ def split_source(
             f"max_chunk_functions must be positive, got {max_chunk_functions}"
         )
 
+    source = strip_bom(source)
     try:
         tree = ast.parse(source, filename=filename)
     except SyntaxError:

@@ -30,6 +30,8 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from lmtrust._source import strip_bom
+
 # ─── Data structures ──────────────────────────────────────────────────────────
 
 
@@ -222,6 +224,7 @@ def source_size(source: str) -> dict[str, int]:
     other techniques as the class under test grows. Size is the covariate that
     makes that degradation visible instead of anecdotal.
     """
+    source = strip_bom(source)
     lines = source.count("\n") + 1 if source else 0
     try:
         tree = ast.parse(source)
@@ -313,7 +316,7 @@ def measure_coverage(
                 error=(exported.stderr or "coverage produced no report").strip()[:400],
             )
 
-        data = json.loads(json_file.read_text(encoding="utf-8"))
+        data = json.loads(json_file.read_text(encoding="utf-8-sig"))
 
     entry = _find_entry(data.get("files", {}), src)
     if entry is None:
@@ -400,7 +403,7 @@ def measure_project_coverage(
         if not json_file.exists():
             return {}
 
-        data = json.loads(json_file.read_text(encoding="utf-8"))
+        data = json.loads(json_file.read_text(encoding="utf-8-sig"))
 
     results: dict[str, CoverageResult] = {}
     for reported_path, entry in data.get("files", {}).items():
@@ -530,7 +533,7 @@ def run_gate(
 
     for file_path in files:
         try:
-            source = file_path.read_text(encoding="utf-8")
+            source = file_path.read_text(encoding="utf-8-sig")
         except (OSError, UnicodeDecodeError):
             continue
 
@@ -642,7 +645,7 @@ def measure_quality(
 
     if src.exists():
         try:
-            size = source_size(src.read_text(encoding="utf-8"))
+            size = source_size(src.read_text(encoding="utf-8-sig"))
         except (OSError, UnicodeDecodeError):
             size = {"lines": 0, "functions": 0, "classes": 0}
         report.lines = size["lines"]

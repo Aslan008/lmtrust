@@ -244,7 +244,7 @@ def _load_template(layer: str) -> str:
     template_path = _TEMPLATE_DIR / filename
     if not template_path.exists():
         raise FileNotFoundError(f"Template not found for layer {layer}: {template_path}")
-    return template_path.read_text(encoding="utf-8")
+    return template_path.read_text(encoding="utf-8-sig")
 
 
 def _generate_skeleton(
@@ -330,7 +330,7 @@ def scaffold_tests(
     path = Path(file_path)
     if not path.exists():
         raise FileNotFoundError(f"Source file not found: {path}")
-    source = path.read_text(encoding="utf-8")
+    source = path.read_text(encoding="utf-8-sig")
     module_name = path.stem
 
     # Extract functions — via profile or built-in

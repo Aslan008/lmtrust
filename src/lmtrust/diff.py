@@ -126,14 +126,14 @@ def get_changed_functions(
     # Helper: get all function names via profile or built-in
     def _all_names() -> list[str]:
         if profile is not None:
-            source = file_path.read_text(encoding="utf-8")
+            source = file_path.read_text(encoding="utf-8-sig")
             return profile.all_function_names(source)
         return _all_function_names(file_path)
 
     # Helper: find functions containing lines via profile or built-in
     def _funcs_with_lines(lines: list[int]) -> list[str]:
         if profile is not None:
-            source = file_path.read_text(encoding="utf-8")
+            source = file_path.read_text(encoding="utf-8-sig")
             return profile.functions_containing_lines(source, lines)
         return _functions_containing_lines(file_path, lines)
 
@@ -232,7 +232,7 @@ def _parse_hunk_new_lines(diff_text: str) -> list[int]:
 def _all_function_names(file_path: Path) -> list[str]:
     """Return all top-level and method function names in a Python file."""
     try:
-        source = file_path.read_text(encoding="utf-8")
+        source = file_path.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError):
         return []
 
@@ -271,7 +271,7 @@ def _functions_containing_lines(file_path: Path, line_numbers: list[int]) -> lis
     ``node.lineno`` and ``node.end_lineno`` (Python 3.8+).
     """
     try:
-        source = file_path.read_text(encoding="utf-8")
+        source = file_path.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError):
         return []
 

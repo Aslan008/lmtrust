@@ -102,7 +102,7 @@ def heal_file(
         raise ValueError(f"max_retries must be non-negative, got {max_retries}")
 
     path = Path(file_path)
-    source = path.read_text(encoding="utf-8")
+    source = path.read_text(encoding="utf-8-sig")
     lang_profile = profile or get_profile(detect_language(str(path)))
 
     if provider is None:

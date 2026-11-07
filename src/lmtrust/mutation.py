@@ -1,0 +1,375 @@
+"""mutation.py — a mutation engine that runs on Windows.
+
+`verify`, `measure --mutations` and `gate --min-mutation` all rest on mutation
+testing, and all three were dead on Windows: mutmut 3.x refuses to start natively
+("To run mutmut on Windows, please use the WSL"), and the fallback reported an
+empty result as a 0.0% kill score — which reads as "your tests are terrible"
+rather than "nothing was measured".
+
+This module does the job itself, with no external binary:
+
+1. Parse the module, collect single-line mutation sites (comparisons, boolean
+   operators, arithmetic, constants, and a bare `return`), and emit one mutant
+   per site.
+2. Check the unmutated suite passes. If it does not, mutation scores are
+   meaningless, so say so instead of guessing.
+3. For each mutant: write it in place, run the tests, restore the original. The
+   original bytes are held in memory and restored in a ``finally`` — a crash must
+   never leave the user's file mutated.
+
+A mutant is *killed* when the tests fail on it and *survived* when they pass. A
+surviving mutant is a real finding: the suite accepts a program that behaves
+differently.
+"""
+
+from __future__ import annotations
+
+import ast
+import subprocess
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from lmtrust._source import strip_bom
+
+# Swaps that are semantically plausible and commonly caught by real test suites.
+_COMPARE_SWAPS = {
+    ast.Eq: ("!=", ast.NotEq),
+    ast.NotEq: ("==", ast.Eq),
+    ast.Lt: ("<=", ast.LtE),
+    ast.LtE: ("<", ast.Lt),
+    ast.Gt: (">=", ast.GtE),
+    ast.GtE: (">", ast.Gt),
+    ast.Is: ("is not", ast.IsNot),
+    ast.IsNot: ("is", ast.Is),
+    ast.In: ("not in", ast.NotIn),
+    ast.NotIn: ("in", ast.In),
+}
+
+_BINOP_SWAPS = {
+    ast.Add: (ast.Sub, "-"),
+    ast.Sub: (ast.Add, "+"),
+    ast.Mult: (ast.Div, "/"),
+    ast.Div: (ast.Mult, "*"),
+}
+
+
+@dataclass
+class Mutation:
+    """One edited program: an operator or constant swapped for another."""
+
+    index: int
+    line: int
+    column: int
+    operator: str
+    original: str
+    mutated: str
+
+    @property
+    def label(self) -> str:
+        return f"{self.operator}@L{self.line}"
+
+    @property
+    def mutant_id(self) -> str:
+        return f"mut_{self.index}_{self.line}"
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.mutant_id,
+            "line": self.line,
+            "operator": self.operator,
+            "original": self.original,
+            "mutated": self.mutated,
+        }
+
+
+@dataclass
+class MutationReport:
+    """Outcome of a mutation run."""
+
+    module: str
+    total: int = 0
+    killed: int = 0
+    survived: int = 0
+    timeout: int = 0
+    survivors: list[Mutation] = field(default_factory=list)
+    ok: bool = True
+    error: str = ""
+
+    @property
+    def kill_score(self) -> float:
+        measured = self.killed + self.survived + self.timeout
+        return self.killed / measured if measured else 0.0
+
+    def summary(self) -> str:
+        if not self.ok:
+            return f"mutation unavailable: {self.error}"
+        return (
+            f"{self.kill_score * 100:.1f}% ({self.killed}/{self.total} mutants killed, "
+            f"{self.survived} survived, {self.timeout} timeout)"
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "module": self.module,
+            "total": self.total,
+            "killed": self.killed,
+            "survived": self.survived,
+            "timeout": self.timeout,
+            "kill_score": round(self.kill_score, 4),
+            "survivors": [m.to_dict() for m in self.survivors],
+            "ok": self.ok,
+            "error": self.error,
+        }
+
+
+def _single_line_span(node: ast.AST) -> bool:
+    lineno = getattr(node, "lineno", None)
+    return (
+        lineno is not None
+        and getattr(node, "end_lineno", None) == lineno
+        and getattr(node, "col_offset", None) is not None
+        and getattr(node, "end_col_offset", None) is not None
+    )
+
+
+def _splice(source: str, node: ast.AST, replacement: str) -> str | None:
+    """Replace a single-line node's exact span with *replacement*."""
+    if not _single_line_span(node):
+        return None
+    lines = source.splitlines(keepends=True)
+    index = node.lineno - 1  # type: ignore[attr-defined]
+    if index < 0 or index >= len(lines):
+        return None
+    line = lines[index]
+    start = node.col_offset  # type: ignore[attr-defined]
+    end = node.end_col_offset  # type: ignore[attr-defined]
+    if start is None or end is None or end < start or end > len(line):
+        return None
+    lines[index] = line[:start] + replacement + line[end:]
+    return "".join(lines)
+
+
+def _text(node: ast.AST) -> str:
+    try:
+        return ast.unparse(node)
+    except Exception:
+        return ""
+
+
+def generate_mutants(source: str, filename: str = "<module>") -> list[Mutation]:
+    """Return every single-line mutant that can be produced from *source*.
+
+    Offsets are relative to the original text, so applying one mutation never
+    depends on another being applied first.
+    """
+    # A UTF-8 BOM (common on Windows) makes ast.parse fail, which silently
+    # produced zero mutants and a meaningless 0.0% kill score.
+    source = strip_bom(source)
+    try:
+        tree = ast.parse(source, filename=filename)
+    except SyntaxError:
+        return []
+
+    mutants: list[Mutation] = []
+    counter = 0
+
+    def add(node: ast.AST, operator: str, original: str, mutated: str) -> None:
+        nonlocal counter
+        updated = _splice(source, node, mutated)
+        if updated is None or updated == source:
+            return
+        mutants.append(
+            Mutation(
+                index=counter,
+                line=int(getattr(node, "lineno", 0)),
+                column=int(getattr(node, "col_offset", 0)),
+                operator=operator,
+                original=original,
+                mutated=mutated,
+            )
+        )
+        counter += 1
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Compare) and len(node.ops) == 1:
+            compare_swap = _COMPARE_SWAPS.get(type(node.ops[0]))
+            if compare_swap is None:
+                continue
+            new_op_text, _new_op = compare_swap
+            left = _text(node.left)
+            right = _text(node.comparators[0])
+            if not left or not right:
+                continue
+            mutated = f"{left} {new_op_text} {right}"
+            add(node, f"compare {type(node.ops[0]).__name__}->{new_op_text}", _text(node), mutated)
+
+        elif isinstance(node, ast.BoolOp):
+            new_value = (
+                ast.Or() if isinstance(node.op, ast.And) else ast.And()
+            )
+            old_kind = "and" if isinstance(node.op, ast.And) else "or"
+            new_kind = "or" if old_kind == "and" else "and"
+            values = [_text(v) for v in node.values]
+            if not all(values):
+                continue
+            add(
+                node,
+                f"bool {old_kind}->{new_kind}",
+                _text(node),
+                f" {new_kind} ".join(values),
+            )
+            _ = new_value
+
+        elif isinstance(node, ast.BinOp):
+            binop_swap = _BINOP_SWAPS.get(type(node.op))
+            if binop_swap is None:
+                continue
+            new_node_cls, new_symbol = binop_swap
+            left = _text(node.left)
+            right = _text(node.right)
+            if not left or not right:
+                continue
+            add(
+                node,
+                f"binop {type(node.op).__name__}->{new_node_cls.__name__}",
+                _text(node),
+                f"({left} {new_symbol} {right})",
+            )
+
+        elif isinstance(node, ast.Constant):
+            value = node.value
+            if isinstance(value, bool):
+                add(node, "constant bool", repr(value), repr(not value))
+            elif isinstance(value, (int, float)) and not isinstance(value, bool):
+                add(node, "constant number", repr(value), repr(value + 1))
+            elif isinstance(value, str) and value:
+                add(node, "constant string", repr(value), repr(value + "_mutated"))
+
+        elif isinstance(node, ast.Return) and node.value is not None:
+            if _single_line_span(node) and not isinstance(node.value, ast.Constant):
+                add(node, "return value->None", _text(node), "return None")
+
+    return mutants
+
+
+def _run(cmd: list[str], cwd: Path, timeout: int) -> tuple[int | None, str]:
+    """Run *cmd*; return (exit code or None on timeout, combined output)."""
+    try:
+        completed = subprocess.run(
+            cmd,
+            cwd=str(cwd),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return None, "timeout"
+    except OSError as exc:  # pragma: no cover - environment failure
+        return None, str(exc)
+    return completed.returncode, (completed.stdout or "") + (completed.stderr or "")
+
+
+def run_mutations(
+    module_path: str | Path,
+    test_paths: list[str | Path],
+    timeout: int = 120,
+    max_mutants: int | None = None,
+) -> MutationReport:
+    """Mutate *module_path* in place, run *test_paths* against each mutant, restore.
+
+    The original bytes are restored in a ``finally`` block: a crash, a timeout or
+    a KeyboardInterrupt must never leave the user's source file mutated.
+    """
+    path = Path(module_path).resolve()
+    report = MutationReport(module=str(path))
+    if not path.exists():
+        report.ok = False
+        report.error = f"not found: {path}"
+        return report
+
+    original_bytes = path.read_bytes()
+    try:
+        # utf-8-sig drops a BOM if present, which is what Windows editors write.
+        source = original_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        report.ok = False
+        report.error = "module is not valid UTF-8"
+        return report
+
+    tests = [str(Path(t)) for t in test_paths]
+    if not tests:
+        report.ok = False
+        report.error = "no test paths given"
+        return report
+
+    workdir = path.parent
+    pytest_cmd = [sys.executable, "-m", "pytest", *tests, "-q", "-x", "-p", "no:cacheprovider"]
+
+    # Baseline: a red suite makes every mutant look killed.
+    code, output = _run(pytest_cmd, workdir, timeout)
+    if code is None:
+        report.ok = False
+        report.error = f"baseline test run timed out after {timeout}s"
+        return report
+    if "No module named pytest" in output:
+        report.ok = False
+        report.error = "pytest is not installed"
+        return report
+    if code != 0:
+        report.ok = False
+        report.error = "the test suite fails on the unmutated code; fix it first"
+        return report
+
+    mutants = generate_mutants(source, str(path))
+    if max_mutants is not None:
+        mutants = mutants[:max_mutants]
+    report.total = len(mutants)
+
+    try:
+        for mutant in mutants:
+            mutated_source = _apply(source, mutant)
+            if mutated_source is None:
+                continue
+            path.write_text(mutated_source, encoding="utf-8")
+            code, _output = _run(pytest_cmd, workdir, timeout)
+            if code is None:
+                report.timeout += 1
+            elif code == 0:
+                report.survived += 1
+                report.survivors.append(mutant)
+            else:
+                report.killed += 1
+            path.write_bytes(original_bytes)
+    finally:
+        # Unconditional: never leave a mutated file behind.
+        path.write_bytes(original_bytes)
+
+    return report
+
+
+def _apply(source: str, mutant: Mutation) -> str | None:
+    """Rebuild the mutated source for *mutant* from the pristine *source*."""
+    lines = source.splitlines(keepends=True)
+    index = mutant.line - 1
+    if index < 0 or index >= len(lines):
+        return None
+    line = lines[index]
+    start = mutant.column
+    # The original text length is not stored, so re-derive the span by locating
+    # the node again. Cheap and exact: regenerate from the AST.
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if getattr(node, "lineno", None) != mutant.line:
+            continue
+        if getattr(node, "col_offset", None) != mutant.column:
+            continue
+        if not _single_line_span(node):
+            continue
+        end = node.end_col_offset  # type: ignore[attr-defined]
+        if end is None or end > len(line):
+            continue
+        lines[index] = line[:start] + mutant.mutated + line[end:]
+        return "".join(lines)
+    return None

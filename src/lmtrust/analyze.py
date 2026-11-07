@@ -809,7 +809,7 @@ def analyze_file(
         AnalysisResult with assumptions and invariants.
     """
     path = Path(path)
-    source = path.read_text(encoding="utf-8")
+    source = path.read_text(encoding="utf-8-sig")
     return analyze_source(source, filename=str(path), provider=provider, functions=functions)
 
 
@@ -977,7 +977,7 @@ def audit_file(
 ) -> AuditResult:
     """Audit a source file for bugs, inconsistencies, and risks."""
     path = Path(path)
-    source = path.read_text(encoding="utf-8")
+    source = path.read_text(encoding="utf-8-sig")
     return audit_source(
         source,
         filename=str(path),
@@ -1127,7 +1127,7 @@ def polish_file(
 ) -> PolishResult:
     """Analyze a source file for polish and hardening opportunities."""
     path = Path(path)
-    source = path.read_text(encoding="utf-8")
+    source = path.read_text(encoding="utf-8-sig")
     return polish_source(
         source,
         filename=str(path),

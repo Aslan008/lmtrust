@@ -508,7 +508,7 @@ def generate_cmd(
         from lmtrust.expectations import expectations_from_paths
 
         try:
-            source_for_expectations = Path(file_path).read_text(encoding="utf-8")
+            source_for_expectations = Path(file_path).read_text(encoding="utf-8-sig")
         except (OSError, UnicodeDecodeError):
             source_for_expectations = ""
         expectations = expectations_from_paths(

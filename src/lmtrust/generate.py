@@ -808,7 +808,7 @@ def generate_file(
     GeneratedTests
     """
     source_path = Path(source_path)
-    source_code = source_path.read_text(encoding="utf-8")
+    source_code = source_path.read_text(encoding="utf-8-sig")
 
     # Step 2: Map
     report = map_assumptions(analysis_result, coverage_matrix)
