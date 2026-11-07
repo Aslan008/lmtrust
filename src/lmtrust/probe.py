@@ -514,6 +514,28 @@ def probe_module(
     return report
 
 
+def probe_path(
+    target: str | Path,
+    max_cases: int = 6,
+    timeout: int = 30,
+    trust: bool = False,
+) -> list[ProbeReport]:
+    """Probe one file, or every ``.py`` file under a directory.
+
+    `audit` and `gate` take a directory and this did not, so an agent following
+    the skill would have hit "is a directory". Each file is probed in its own
+    child process, so one hang costs one timeout rather than the whole run.
+    """
+    path = Path(target)
+    if not path.is_dir():
+        return [probe_module(path, max_cases=max_cases, timeout=timeout, trust=trust)]
+    return [
+        probe_module(file_path, max_cases=max_cases, timeout=timeout, trust=trust)
+        for file_path in sorted(path.rglob("*.py"))
+        if "__pycache__" not in file_path.parts and not file_path.name.startswith(".")
+    ]
+
+
 def format_probe_report(report: ProbeReport) -> str:
     """Terminal rendering, including what this tool cannot see."""
     lines = [

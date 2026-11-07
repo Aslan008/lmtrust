@@ -48,7 +48,7 @@ from lmtrust.polish import (
     run_polish,
     write_polish_report,
 )
-from lmtrust.probe import format_probe_report, probe_module
+from lmtrust.probe import format_probe_report, probe_path
 from lmtrust.profiles import detect_language, get_profile
 from lmtrust.report import ScaffoldInfo, generate_report
 from lmtrust.scaffold import scaffold_tests
@@ -177,7 +177,7 @@ def verify(module, tests_dir, kill_threshold, language=None):
 
 
 @cli.command()
-@click.argument("module", type=click.Path(exists=True, dir_okay=False))
+@click.argument("module", type=click.Path(exists=True))
 @click.option("--max-cases", type=int, default=6, help="Call expressions per function.")
 @click.option("--timeout", type=int, default=30, help="Seconds allowed for the probe run.")
 @click.option(
@@ -207,18 +207,44 @@ def probe_cmd(module, max_cases, timeout, trust, json_path):
         click.echo("  Re-run with --trust (or set LMTRUST_TRUST_CODE=1) if you trust it.")
         sys.exit(1)
 
-    report = probe_module(module, max_cases=max_cases, timeout=timeout, trust=True)
-    click.echo(format_probe_report(report))
+    reports = probe_path(module, max_cases=max_cases, timeout=timeout, trust=True)
+    total_findings = 0
+    summary_lines: list[str] = []
+    for report in reports:
+        if report.findings:
+            click.echo(format_probe_report(report))
+            total_findings += len(report.findings)
+        else:
+            summary_lines.append(f"  {Path(report.module).name}: {report.summary()}")
+
+    if summary_lines:
+        click.echo("  Clean:")
+        for line in summary_lines:
+            click.echo(line)
+        click.echo("")
+
+    click.echo(
+        f"probe: {len(reports)} file(s), {total_findings} defect(s)"
+    )
+    if not total_findings:
+        click.echo(
+            "  Not covered by this check: a function that returns a plausible but wrong value."
+        )
 
     if json_path:
         out_path = Path(json_path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         import json as _json
 
-        out_path.write_text(_json.dumps(report.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
+        payload = (
+            reports[0].to_dict()
+            if len(reports) == 1
+            else {"files": [r.to_dict() for r in reports], "defects": total_findings}
+        )
+        out_path.write_text(_json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
         click.echo(f"report written to {out_path}")
 
-    if report.findings:
+    if total_findings:
         raise SystemExit(1)
 
 

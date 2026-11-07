@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ast
 import json
+from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
@@ -22,6 +23,7 @@ from lmtrust.probe import (
     declared_raises,
     format_probe_report,
     probe_module,
+    probe_path,
 )
 
 
@@ -330,3 +332,53 @@ def test_cli_honours_the_trust_environment_variable(buggy, monkeypatch):
     monkeypatch.setenv("LMTRUST_TRUST_CODE", "1")
     result = CliRunner().invoke(cli, ["probe", str(buggy)])
     assert "Refusing to probe" not in result.output
+
+
+# ── directories ────────────────────────────────────────────────────────────
+
+
+def test_probe_path_walks_a_package(tmp_path):
+    (tmp_path / "pkg").mkdir()
+    _write(tmp_path / "pkg", "def a(x: int) -> int:\n    return x\n", "one.py")
+    _write(tmp_path / "pkg", "def b(x: str) -> str:\n    return x[0]\n", "two.py")
+    (tmp_path / "pkg" / "__pycache__").mkdir()
+    (tmp_path / "pkg" / "__pycache__" / "ignored.py").write_text("x = 1\n", encoding="utf-8")
+
+    reports = probe_path(tmp_path / "pkg", trust=True, timeout=60)
+
+    names = sorted(Path(r.module).name for r in reports)
+    assert names == ["one.py", "two.py"]
+
+
+def test_probe_path_accepts_a_single_file(tmp_path):
+    path = _write(tmp_path, "def a(x: int) -> int:\n    return x\n")
+    reports = probe_path(path, trust=True, timeout=60)
+    assert len(reports) == 1
+
+
+def test_probe_path_reports_findings_per_file(tmp_path):
+    _write(tmp_path, "def bad(text: str) -> str:\n    return text[0]\n", "bad.py")
+    _write(tmp_path, "def good(a: int) -> int:\n    return a\n", "good.py")
+    reports = {Path(r.module).name: r for r in probe_path(tmp_path, trust=True, timeout=60)}
+    assert reports["bad.py"].crashes == 1
+    assert reports["good.py"].findings == []
+
+
+def test_cli_probes_a_directory_and_exits_one(tmp_path):
+    _write(tmp_path, "def bad(text: str) -> str:\n    return text[0]\n", "bad.py")
+    _write(tmp_path, "def good(a: int) -> int:\n    return a\n", "good.py")
+    result = CliRunner().invoke(cli, ["probe", str(tmp_path), "--trust"])
+    assert result.exit_code == 1
+    assert "IndexError" in result.output
+    assert "2 file(s), 1 defect(s)" in result.output
+
+
+def test_cli_directory_json_lists_every_file(tmp_path):
+    _write(tmp_path, "def good(a: int) -> int:\n    return a\n", "good.py")
+    _write(tmp_path, "def also(a: str) -> str:\n    return a\n", "also.py")
+    out = tmp_path / "probe.json"
+    result = CliRunner().invoke(cli, ["probe", str(tmp_path), "--trust", "--json", str(out)])
+    assert result.exit_code == 0
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    assert len(payload["files"]) == 2
+    assert payload["defects"] == 0
