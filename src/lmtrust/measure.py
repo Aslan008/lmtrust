@@ -571,13 +571,34 @@ def run_gate(
 
         if min_mutation is not None:
             runner = mutation_runner or measure_mutations
+            # Use the tests the caller asked for. This used to pass the module's
+            # own directory, so `gate --min-mutation` ran the wrong suite, failed
+            # to collect anything, and reported nothing — a gate that says PASS
+            # without measuring anything.
+            tests_hint: str | list[str] = (
+                [str(p) for p in test_paths] if test_paths else str(file_path.parent)
+            )
             try:
-                mutation = runner(file_path, str(file_path.parent))
+                mutation = runner(file_path, tests_hint)
             except (RuntimeError, OSError) as exc:
                 entry["mutation"] = None
                 result.note = result.note or f"mutation unavailable: {exc}"[:200]
+                result.violations.append(
+                    GateViolation(str(file_path), "mutation(unmeasured)", 0.0, min_mutation)
+                )
             else:
-                if mutation.ok:
+                if not mutation.ok:
+                    # An unmeasured check must never count as a pass.
+                    entry["mutation"] = None
+                    result.violations.append(
+                        GateViolation(str(file_path), "mutation(unmeasured)", 0.0, min_mutation)
+                    )
+                elif mutation.total == 0:
+                    # No mutation sites: nothing to verify. Scoring it 0% would
+                    # fail a file for having nothing in it (an empty __init__.py).
+                    entry["mutation"] = None
+                    result.note = result.note or "no mutable sites in some files"
+                else:
                     score = mutation.kill_score * 100
                     entry["mutation"] = round(score, 2)
                     if score < min_mutation:
@@ -595,7 +616,7 @@ def run_gate(
 
 def measure_mutations(
     source_path: str | Path,
-    tests_dir: str | Path = "tests/",
+    tests_dir: str | Path | list[str] = "tests/",
 ) -> MutationResult:
     """Run mutmut and return the mutation score and surviving mutant ids.
 
@@ -604,8 +625,10 @@ def measure_mutations(
     """
     from lmtrust.verify import run_mutmut
 
+    target: str | list[str]
+    target = [str(p) for p in tests_dir] if isinstance(tests_dir, list) else str(tests_dir)
     try:
-        result = run_mutmut(str(source_path), tests_dir=str(tests_dir))
+        result = run_mutmut(str(source_path), tests_dir=target)
     except (RuntimeError, OSError) as exc:
         return MutationResult(ok=False, error=str(exc)[:400])
 

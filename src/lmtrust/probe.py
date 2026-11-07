@@ -69,7 +69,7 @@ _GENUINE_TYPES = frozenset(
 )
 
 _RUNNER = r'''
-import importlib.util, json, sys
+import importlib.util, json, sys, typing
 
 module_path, cases_json = sys.argv[1], sys.argv[2]
 calls = json.loads(cases_json)
@@ -84,10 +84,45 @@ except BaseException as exc:
     raise SystemExit(0)
 
 namespace = dict(vars(module))
+
+
+def resolved_return_hint(fn):
+    """The return annotation as a runtime object, or None if unresolvable.
+
+    Comparing the annotation *text* with the returned type name is wrong:
+    `from lmtrust.profile import TestRunResult as PytestResult` makes the two
+    strings differ while the types are identical. get_type_hints resolves
+    aliases, forward references and PEP 604 unions.
+    """
+    try:
+        return typing.get_type_hints(fn).get("return")
+    except Exception:
+        return None
+
+
+def matches(hint, value):
+    if hint is None or hint is typing.Any:
+        return True
+    origin = typing.get_origin(hint)
+    if origin is typing.Union:
+        return any(matches(member, value) for member in typing.get_args(hint))
+    if origin is not None:
+        return isinstance(value, origin)
+    if isinstance(hint, type):
+        return isinstance(value, hint)
+    return True
+
+
 out = []
 for call in calls:
+    name = call.split("(", 1)[0]
+    fn = namespace.get(name)
     try:
         value = eval(call, namespace)
+    except (SystemExit, KeyboardInterrupt):
+        # Exiting is control flow, not a defect: probing a Click command with no
+        # arguments legitimately raises SystemExit(2).
+        out.append({"call": call, "outcome": "exited"})
     except BaseException as exc:
         out.append({
             "call": call,
@@ -96,11 +131,14 @@ for call in calls:
             "message": str(exc)[:300],
         })
     else:
+        hint = resolved_return_hint(fn) if callable(fn) else None
         out.append({
             "call": call,
             "outcome": "returned",
             "value_type": type(value).__name__,
             "value_repr": repr(value)[:200],
+            "contract_ok": matches(hint, value) if hint is not None else True,
+            "expected": getattr(hint, "__name__", str(hint)) if hint is not None else "",
         })
 print(json.dumps(out))
 '''
@@ -343,49 +381,6 @@ def build_cases(fn: ast.FunctionDef, max_cases: int = 6) -> list[str]:
     return cases
 
 
-def _expected_return(fn: ast.FunctionDef) -> set[str] | None:
-    annotation = _annotation_name(fn.returns)
-    if annotation is None:
-        return None
-    allowed: set[str] = set()
-    optional = False
-    members = _union_members(annotation)
-    if members is not None:
-        for part in members:
-            if part in ("None", "NoneType"):
-                optional = True
-            else:
-                allowed.add(part)
-    else:
-        allowed.add(annotation.split("[")[0])
-    if optional:
-        allowed.add("NoneType")
-    # `-> int` may legitimately return a bool (bool is an int) and `-> float` an int.
-    normalised: set[str] = set()
-    for name in allowed:
-        if name in ("list", "List"):
-            normalised.add("list")
-        elif name in ("dict", "Dict"):
-            normalised.add("dict")
-        elif name in ("int", "Integer"):
-            normalised.update({"int", "bool"})
-        elif name in ("float", "Float"):
-            normalised.update({"float", "int"})
-        elif name == "str":
-            normalised.add("str")
-        elif name in ("bool", "Bool"):
-            normalised.add("bool")
-        elif name == "bytes":
-            normalised.add("bytes")
-        elif name in ("tuple", "Tuple"):
-            normalised.add("tuple")
-        elif name in ("set", "Set"):
-            normalised.add("set")
-        else:
-            normalised.add(name)
-    return normalised or None
-
-
 def probe_module(
     module_path: str | Path,
     max_cases: int = 6,
@@ -412,7 +407,7 @@ def probe_module(
         report.error = f"cannot parse: {exc.msg}"
         return report
 
-    planned: list[tuple[ast.FunctionDef, list[str], set[str] | None, set[str], bool]] = []
+    planned: list[tuple[ast.FunctionDef, list[str], set[str], bool]] = []
     for fn in _public_functions(tree):
         cases = build_cases(fn, max_cases=max_cases)
         if not cases:
@@ -422,14 +417,12 @@ def probe_module(
         # our guess and only type-independent failures count.
         args = fn.args.args + fn.args.kwonlyargs
         fully_typed = all(arg.annotation is not None for arg in args)
-        planned.append(
-            (fn, cases, _expected_return(fn), declared_raises(ast.get_docstring(fn)), fully_typed)
-        )
+        planned.append((fn, cases, declared_raises(ast.get_docstring(fn)), fully_typed))
     report.functions = len(planned)
     if not planned:
         return report
 
-    flat: list[str] = [call for _fn, cases, _exp, _raises, _typed in planned for call in cases]
+    flat: list[str] = [call for _fn, cases, _raises, _typed in planned for call in cases]
     report.cases = len(flat)
 
     runner_args = json.dumps(flat)
@@ -473,13 +466,14 @@ def probe_module(
         return report
 
     by_name = {
-        fn.name: (fn, expected, raises, typed)
-        for fn, _c, expected, raises, typed in planned
+        fn.name: (fn, raises, typed) for fn, _c, raises, typed in planned
     }
     for item in results:
         call = item["call"]
         name = call.split("(", 1)[0]
-        fn, expected, raises, typed = by_name[name]
+        fn, raises, typed = by_name[name]
+        if item["outcome"] == "exited":
+            continue
         if item["outcome"] == "raised":
             if item["error_type"] in raises:
                 continue
@@ -497,19 +491,18 @@ def probe_module(
                     message=item["message"],
                 )
             )
-        elif expected:
-            returned = item["value_type"]
-            if returned not in expected:
-                report.findings.append(
-                    ProbeFinding(
-                        function=name,
-                        line=fn.lineno,
-                        kind="contract",
-                        call=call,
-                        error_type="WrongReturnType",
-                        message=f"annotated -> {fn.returns and ast.unparse(fn.returns)}, returned {returned}",
-                    )
+        elif item.get("contract_ok") is False:
+            expected = item.get("expected") or "the annotated type"
+            report.findings.append(
+                ProbeFinding(
+                    function=name,
+                    line=fn.lineno,
+                    kind="contract",
+                    call=call,
+                    error_type="WrongReturnType",
+                    message=f"annotated -> {expected}, returned {item['value_type']}",
                 )
+            )
 
     return report
 

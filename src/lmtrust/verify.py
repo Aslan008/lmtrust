@@ -13,6 +13,7 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 # ── Data classes ─────────────────────────────────────────────────────────────
 
@@ -208,7 +209,7 @@ def _wsl_python_cmd() -> list[str]:
 
 def run_mutmut(
     module: str,
-    tests_dir: str = "tests/",
+    tests_dir: str | list[str] = "tests/",
     kill_threshold: float = 0.5,
     runner=_run_command,
     use_wsl: bool | None = None,
@@ -245,10 +246,16 @@ def run_mutmut(
         # is mocked in tests and only expects mutmut commands).
         use_wsl = _is_windows() and _wsl_available()
 
+    # Accept one test path or several: the native engine runs a list, the mutmut
+    # paths below can only take one, so they use the first.
+    requested_tests: list[str | Path] = (
+        [tests_dir] if isinstance(tests_dir, str) else [str(p) for p in tests_dir]
+    ) or ["tests/"]
+
     if use_wsl:
         # Convert Windows paths to WSL paths (uses real _run_command)
         module = _to_wsl_path(module)
-        tests_dir = _to_wsl_path(tests_dir)
+        tests_dir = _to_wsl_path(str(requested_tests[0]))
         # Run mutmut via WSL's Python: wsl python3 -m mutmut run ...
         run_cmd = [
             "wsl", "python3", "-m", "mutmut", "run",
@@ -269,7 +276,7 @@ def run_mutmut(
         # rather than "nothing was measured". Use the built-in engine instead.
         from lmtrust.mutation import run_mutations
 
-        report = run_mutations(module, [tests_dir])
+        report = run_mutations(module, requested_tests)
         if not report.ok:
             # Returning a zeroed VerifyResult here made the caller print
             # "Kill score: 0.0% (0/0)" — a fabricated number that reads as

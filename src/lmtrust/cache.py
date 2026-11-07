@@ -72,6 +72,7 @@ class CacheProvider:
                 try:
                     cache_file.unlink(missing_ok=True)
                 except OSError:
+                    # Best effort: another thread may hold it open on Windows.
                     pass
 
         # Cache miss — call the underlying provider

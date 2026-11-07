@@ -460,6 +460,63 @@ def test_gate_records_mutation_above_threshold(tmp_path):
     assert result.measured[0]["mutation"] == 90.0
 
 
+def test_gate_passes_the_requested_tests_to_the_mutation_runner(tmp_path):
+    """Regression: gate used the module's own directory as the test path.
+
+    `gate --min-mutation 90 -T tests` ran the wrong suite, collected nothing, and
+    reported PASS — a gate that never measured anything.
+    """
+    (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")
+    seen = {}
+
+    def runner(path, tests_dir):
+        seen["tests"] = tests_dir
+        return MutationResult(killed=9, survived=1)
+
+    run_gate(tmp_path, test_paths=["tests"], min_mutation=50.0, mutation_runner=runner)
+
+    assert seen["tests"] == ["tests"]
+
+
+def test_gate_fails_when_mutation_could_not_be_measured(tmp_path):
+    """An unmeasured check is a violation, not a silent pass."""
+    (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")
+
+    def runner(path, tests_dir):
+        return MutationResult(ok=False, error="pytest collected no tests")
+
+    result = run_gate(tmp_path, min_mutation=50.0, mutation_runner=runner)
+
+    assert result.ok is False
+    assert any(v.check == "mutation(unmeasured)" for v in result.violations)
+
+
+def test_gate_fails_when_the_mutation_runner_raises(tmp_path):
+    (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")
+
+    def runner(path, tests_dir):
+        raise RuntimeError("no mutation tool")
+
+    result = run_gate(tmp_path, min_mutation=50.0, mutation_runner=runner)
+
+    assert result.ok is False
+    assert any(v.check == "mutation(unmeasured)" for v in result.violations)
+
+
+def test_gate_does_not_fail_a_file_with_no_mutable_sites(tmp_path):
+    """An empty module has nothing to verify; scoring it 0% is noise."""
+    (tmp_path / "empty.py").write_text("", encoding="utf-8")
+
+    result = run_gate(
+        tmp_path,
+        min_mutation=50.0,
+        mutation_runner=lambda p, d: MutationResult(),
+    )
+
+    assert result.ok is True
+    assert "no mutable sites" in result.note
+
+
 def test_gate_summary_truncates_many_violations():
     from lmtrust.measure import GateResult
 

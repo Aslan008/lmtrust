@@ -84,6 +84,11 @@ def split_source(
     Returns a single chunk when the file is small enough, so callers can always
     treat the result uniformly. An unparseable file is also returned as one
     chunk — chunking cannot improve on source the tool cannot read.
+
+    Raises:
+        ValueError: when *max_chunk_lines* or *max_chunk_functions* is not positive.
+            Both are caller mistakes rather than source problems, so they are not
+            folded into the empty-chunk result above.
     """
     if not source or not source.strip():
         return []
