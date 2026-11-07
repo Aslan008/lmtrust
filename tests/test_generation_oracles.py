@@ -127,3 +127,37 @@ def test_every_language_example_contains_a_check(language):
 
 def test_python_profile_delegates_to_the_shared_prompt():
     assert get_profile("python").system_prompt() == _SYSTEM_PROMPT
+
+
+# ── prompt override, so two prompts can be compared through one code path ──
+
+
+class _RecordingProvider:
+    def __init__(self) -> None:
+        self.system_prompt: str | None = None
+
+    def complete(self, system_prompt: str, user_prompt: str) -> str:
+        self.system_prompt = system_prompt
+        return "```python\ndef test_x():\n    assert True\n```"
+
+
+def test_generate_tests_honours_a_system_prompt_override():
+    """A/B testing a prompt must use the real generator, not a copy of it."""
+    from lmtrust.generate import generate_tests
+
+    provider = _RecordingProvider()
+    generate_tests(
+        [_spot()],
+        "def divide(a, b):\n    return a / b\n",
+        provider,
+        system_prompt="CUSTOM LEGACY PROMPT",
+    )
+    assert provider.system_prompt == "CUSTOM LEGACY PROMPT"
+
+
+def test_generate_tests_defaults_to_the_product_prompt():
+    from lmtrust.generate import generate_tests
+
+    provider = _RecordingProvider()
+    generate_tests([_spot()], "def divide(a, b):\n    return a / b\n", provider)
+    assert provider.system_prompt == _SYSTEM_PROMPT

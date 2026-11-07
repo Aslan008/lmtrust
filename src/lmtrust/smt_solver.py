@@ -10,7 +10,6 @@ from __future__ import annotations
 import os
 import sys
 import time
-from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,18 +18,29 @@ from typing import Any
 # ─── Solver Discovery & Import ────────────────────────────────────────────────
 
 
-# Solver contexts are created per query. Left to the garbage collector, z3's
-# deallocator can fault on Windows ("access violation reading 0x1" inside
-# Z3_del_context) while the suite is still running, taking every following test
-# in the module down with it — observed once as 19 spurious failures. Holding a
-# bounded set of recent contexts keeps them alive until they can be destroyed
-# safely, without leaking one per query in a long-running process.
-_LIVE_CONTEXTS: deque[Any] = deque(maxlen=32)
+# A single context shared by every query in the process.
+#
+# Creating one context per query made z3's native deallocator run mid-session,
+# and Z3_del_context faults on Windows ("access violation reading 0x1"). The
+# first attempt kept a bounded ring of 32 recent contexts alive, which only
+# delayed the fault — 19 spurious failures in test_z3_backend.py happened again
+# in a later full run. Reusing one context removes the churn at the source; z3
+# documents Context as expensive and meant to be reused.
+_SHARED_CONTEXT: Any = None
+_SHARED_CONTEXT_MODULE: Any = None
 
 
-def _retain_context(ctx: Any) -> None:
-    """Keep *ctx* alive beyond the call that created it (see _LIVE_CONTEXTS)."""
-    _LIVE_CONTEXTS.append(ctx)
+def _shared_context(smt: Any) -> Any:
+    """Return the process-wide SMT context, creating it once.
+
+    Bound to the module that created it: if the backend is reloaded or replaced
+    (tests swap it), a context from the old module would be invalid.
+    """
+    global _SHARED_CONTEXT, _SHARED_CONTEXT_MODULE
+    if _SHARED_CONTEXT is None or _SHARED_CONTEXT_MODULE is not smt:
+        _SHARED_CONTEXT = smt.SMTContext()
+        _SHARED_CONTEXT_MODULE = smt
+    return _SHARED_CONTEXT
 
 
 def _is_valid_cdcl_smt(mod: Any) -> bool:
@@ -187,8 +197,13 @@ class SMTVerificationEngine:
         smt = self.smt
 
         try:
-            ctx = smt.SMTContext()
-            _retain_context(ctx)
+            # One context per process, created once. z3 contexts are expensive,
+            # and creating one per query made the native deallocator run during
+            # the session — Z3_del_context faults on Windows ("access violation
+            # reading 0x1"), which took down every following test in the module
+            # (19 spurious failures across two separate runs). Reusing a single
+            # context removes the churn instead of hiding it.
+            ctx = _shared_context(smt)
             solver = smt.Solver(ctx=ctx, threads=self.threads)
 
             assertions = build_fn(ctx, smt)

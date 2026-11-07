@@ -33,6 +33,11 @@ from pathlib import Path
 
 DEFAULT_ROOT = Path(".argent/difftest")
 
+# 'A' is the product prompt; 'A_legacy' is the same pipeline with the
+# pre-3775d94 prompt, so the prompt effect can be separated from the
+# environment effect. 'B' is the naive baseline.
+KNOWN_ARMS = ("A", "A_legacy", "A_current", "B")
+
 # pytest -q prints failing tests individually; passing ones only in the summary.
 _FAILED_RE = re.compile(r"^FAILED\s+(\S+)", re.MULTILINE)
 _ERROR_RE = re.compile(r"^ERROR\s+(\S+)", re.MULTILINE)
@@ -170,11 +175,11 @@ def main(argv: list[str] | None = None) -> int:
 
     results: list[ArmResult] = []
     for case_dir in sorted(root.iterdir()):
-        if not case_dir.is_dir() or case_dir.name in {"cache"}:
+        if not case_dir.is_dir() or case_dir.name in {"cache", "repos"}:
             continue
         project, _, bug = case_dir.name.rpartition("-")
         for arm_dir in sorted(case_dir.iterdir()):
-            if arm_dir.is_dir() and arm_dir.name in {"A", "B"}:
+            if arm_dir.is_dir() and arm_dir.name in KNOWN_ARMS:
                 results.append(score_arm(arm_dir, project, bug, arm_dir.name))
 
     if not results:
@@ -193,14 +198,22 @@ def main(argv: list[str] | None = None) -> int:
             + (f"   [{result.note}]" if result.note else "")
         )
 
+    labels = {
+        "A": "A = lmtrust generate (current prompt)",
+        "A_current": "A = lmtrust generate (current prompt)",
+        "A_legacy": "A_legacy = lmtrust generate (LEGACY prompt)",
+        "B": "B = naive prompt",
+    }
+
     print()
-    for arm in ("A", "B"):
+    arm_names = [a for a in KNOWN_ARMS if any(r.arm == a for r in results)]
+    for arm in arm_names:
         arm_results = [r for r in results if r.arm == arm]
         totals: Counter[str] = Counter()
         for result in arm_results:
             totals.update(result.counts)
         tests = sum(totals.values())
-        label = "A = lmtrust generate" if arm == "A" else "B = naive prompt"
+        label = labels.get(arm, arm)
         if tests == 0:
             print(f"{label}: no scorable tests ({len(arm_results)} case dirs)")
             continue

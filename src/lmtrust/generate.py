@@ -576,6 +576,7 @@ def generate_tests(
     sandbox_dir: str = ".",
     profile: LanguageProfile | None = None,
     extra_context: str = "",
+    system_prompt: str | None = None,
 ) -> GeneratedTests:
     """Generate test functions for uncovered blind spots.
 
@@ -614,6 +615,11 @@ def generate_tests(
         :mod:`lmtrust.feedback` to hand surviving mutants to the next
         round, so the extra guidance reuses the retry and healing logic
         here instead of duplicating it.
+    system_prompt
+        Override the generation system prompt. When ``None`` the profile's
+        prompt (or the built-in one) is used. This exists so two prompts can
+        be compared through the same code path rather than by
+        reimplementing the generator around each of them.
 
     Returns
     -------
@@ -644,8 +650,12 @@ def generate_tests(
             markers=[],
         )
 
-    # Determine system prompt — via profile or built-in
-    if profile is not None:
+    # Determine system prompt — an explicit override wins, then the profile,
+    # then the built-in. The override exists so a prompt can be A/B tested
+    # through the real code path instead of a reimplementation of it.
+    if system_prompt is not None:
+        sys_prompt = system_prompt
+    elif profile is not None:
         sys_prompt = profile.system_prompt()
     else:
         sys_prompt = _SYSTEM_PROMPT

@@ -278,13 +278,57 @@ def classify_runs(buggy_res: subprocess.CompletedProcess[str], fixed_res: subpro
     return Classification.INCONCLUSIVE, f"Unrecognized outcome: buggy={buggy_res.returncode}, fixed={fixed_res.returncode}"
 
 
+# The system prompt as it was BEFORE commit 3775d94 ("ask for oracles, not
+# probes"). Frozen here on purpose: it is the legacy cell of the experiment, and
+# it must not drift with the product.
+LEGACY_SYSTEM_PROMPT = """\
+You are a blind spot test generator for the LMTrust framework.
+
+Your job: given Python source code and a list of uncovered blind spots
+(implicit assumptions the code makes), generate **real pytest test functions**
+that VIOLATE each assumption.
+
+Rules:
+1. Each test must call the source function with inputs that break the
+   assumption (e.g. if the assumption is "divisor ≠ 0", pass divisor=0).
+2. Tests are EXPECTED TO FAIL — that is how blind spots are found.
+   Do NOT add try/except to swallow the expected error.
+3. Each test function must have a @pytest.mark.lmtrust(layer="...", direction="...")
+   decorator matching the blind spot's suggested layer and direction.
+4. Use descriptive test names: test_<assumption_type>_<what_violates>.
+5. Include necessary imports (pytest, the source module, etc.).
+6. Group tests in a class named TestBlindSpots.
+7. Output ONLY Python code — no markdown fences, no explanations.
+
+Example output:
+
+import pytest
+from source_module import calculate_damage
+
+class TestBlindSpots:
+
+    @pytest.mark.lmtrust(layer="L4", direction="D1")
+    def test_range_division_by_zero(self):
+        # Assumption: divisor ≠ 0 (division by crit_multiplier)
+        # Violation: crit_multiplier = 0
+        result = calculate_damage(base=100, crit_multiplier=0)
+        # If code doesn't guard against zero, this raises or returns inf
+"""
+
+
 def generate_shoulder_a(
     source_file: Path,
     source_code: str,
     provider: Any,
     rel_path: str,
+    system_prompt: str | None = None,
 ) -> str:
-    """Generate tests using Shoulder A (LMTrust analyze -> map -> generate)."""
+    """Generate tests using Shoulder A (LMTrust analyze -> map -> generate).
+
+    ``system_prompt`` overrides only the generation step, which is the variable
+    under test; the analyze step keeps its own prompt so the blind spots are the
+    same in both cells.
+    """
     user_prompt = _build_user_prompt(source_code, rel_path)
     raw_resp = provider.complete(_SYSTEM_PROMPT, user_prompt)
     assumptions, invariants = _parse_response(raw_resp)
@@ -297,6 +341,7 @@ def generate_shoulder_a(
         provider,
         source_filename=rel_path,
         runtime_heal=False,
+        system_prompt=system_prompt,
     )
     return tests.code or ""
 
@@ -319,6 +364,8 @@ def evaluate_single_bug(
     venv_python: Path,
     out_dir: Path,
     provider: Any,
+    arm_a_prompt: str | None = None,
+    arm_a_dir: str = "A",
 ) -> BugDiffResult:
     info = fetch_bug_info(project, bug_id)
     patch_text = fetch_bug_patch(project, bug_id)
@@ -343,7 +390,7 @@ def evaluate_single_bug(
     buggy_source = (repo_dir / rel_path).read_text(encoding="utf-8", errors="replace")
 
     bug_dir = out_dir / f"{project}-{bug_id}"
-    dir_a = bug_dir / "A"
+    dir_a = bug_dir / arm_a_dir
     dir_b = bug_dir / "B"
     dir_a.mkdir(parents=True, exist_ok=True)
     dir_b.mkdir(parents=True, exist_ok=True)
@@ -351,7 +398,10 @@ def evaluate_single_bug(
     # 2. Generate Shoulder A
     test_file_a = dir_a / f"test_a_{project.lower()}_{bug_id}.py"
     if not test_file_a.exists():
-        code_a = generate_shoulder_a(repo_dir / rel_path, buggy_source, provider, rel_path)
+        code_a = generate_shoulder_a(
+            repo_dir / rel_path, buggy_source, provider, rel_path,
+            system_prompt=arm_a_prompt,
+        )
         test_file_a.write_text(code_a, encoding="utf-8")
 
     # 3. Generate Shoulder B
@@ -385,7 +435,7 @@ def evaluate_single_bug(
             reason=reason,
         )
 
-    res_a = run_arm(test_file_a, "A")
+    res_a = run_arm(test_file_a, arm_a_dir)
     res_b = run_arm(test_file_b, "B")
 
     # Always restore fixed commit on clean finish
@@ -571,7 +621,35 @@ def main() -> int:
     parser.add_argument("--output-dir", default=".argent/difftest", help="Output directory")
     parser.add_argument("--cache-dir", default=".argent/difftest/cache", help="Cache directory")
     parser.add_argument("--skip-pilot", action="store_true", help="Skip Step 0 pilot check")
+    parser.add_argument(
+        "--arm-a-prompt",
+        choices=["current", "legacy"],
+        default="current",
+        help=(
+            "Generation prompt for shoulder A. 'current' uses the product "
+            "prompt; 'legacy' uses the pre-3775d94 prompt frozen in this file. "
+            "Running both in the same environment is what separates the prompt "
+            "effect from the environment effect."
+        ),
+    )
+    parser.add_argument(
+        "--arm-a-dir",
+        default=None,
+        help=(
+            "Output subdirectory for shoulder A. Defaults to 'A_legacy' for the "
+            "legacy prompt so the two cells never overwrite each other."
+        ),
+    )
     args = parser.parse_args()
+
+    if args.arm_a_prompt == "legacy":
+        arm_a_prompt: str | None = LEGACY_SYSTEM_PROMPT
+        default_arm_dir = "A_legacy"
+    else:
+        arm_a_prompt = None
+        default_arm_dir = "A"
+    if args.arm_a_dir is None:
+        args.arm_a_dir = default_arm_dir
 
     work_dir = Path(args.work_dir).resolve()
     out_dir = Path(args.output_dir).resolve()
@@ -648,6 +726,8 @@ def main() -> int:
                     venv_python=venv_py,
                     out_dir=out_dir,
                     provider=provider,
+                    arm_a_prompt=arm_a_prompt,
+                    arm_a_dir=args.arm_a_dir,
                 )
                 print(f"  Shoulder A (LMTrust): {res.result_a.classification} ({res.result_a.reason})")
                 print(f"  Shoulder B (Naive):   {res.result_b.classification} ({res.result_b.reason})")
