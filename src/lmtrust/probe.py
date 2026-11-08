@@ -44,6 +44,12 @@ _TYPE_VALUES: dict[str, list[str]] = {
     "bytes": ["b''"],
     "tuple": ["()"],
     "set": ["set()"],
+    # Filesystem parameters are everywhere in real code, and skipping them left
+    # those functions entirely unprobed. The runner binds `Path` into the module
+    # namespace, so this works even when the module does not import it itself.
+    "Path": ["Path('missing.txt')"],
+    "PosixPath": ["Path('missing.txt')"],
+    "WindowsPath": ["Path('missing.txt')"],
 }
 
 _OPTIONAL_VALUES = ["None"]
@@ -68,8 +74,22 @@ _GENUINE_TYPES = frozenset(
     }
 )
 
+# Failures caused by the world we invented, not by the code: we hand every function
+# a path that does not exist, so FileNotFoundError is the correct answer and
+# reporting it would flag every file reader in the project. Never a finding,
+# whatever the annotation says.
+_ENVIRONMENT_TYPES = frozenset(
+    {
+        "FileNotFoundError",
+        "PermissionError",
+        "IsADirectoryError",
+        "NotADirectoryError",
+        "FileExistsError",
+    }
+)
+
 _RUNNER = r'''
-import importlib.util, json, sys, typing
+import importlib.util, json, pathlib, sys, typing
 
 module_path, cases_json = sys.argv[1], sys.argv[2]
 calls = json.loads(cases_json)
@@ -84,6 +104,9 @@ except BaseException as exc:
     raise SystemExit(0)
 
 namespace = dict(vars(module))
+# Annotated parameters such as `source: Path` are called with `Path('.')`; bind it
+# so that works even when the module itself never imported Path.
+namespace.setdefault("Path", pathlib.Path)
 
 
 def resolved_return_hint(fn):
@@ -101,11 +124,29 @@ def resolved_return_hint(fn):
 
 
 def matches(hint, value):
+    """Whether *value* satisfies the return annotation.
+
+    Never raises: an annotation this cannot evaluate is not evidence of a defect.
+    `Literal["a"]` and `Annotated[int, ...]` are objects, not classes, so
+    `isinstance(value, Literal)` throws TypeError — passing that up killed the
+    whole probe process and reported "produced no result" for the module.
+    """
+    try:
+        return _matches(hint, value)
+    except Exception:
+        return True
+
+
+def _matches(hint, value):
     if hint is None or hint is typing.Any:
         return True
     origin = typing.get_origin(hint)
+    if origin is typing.Annotated:
+        return _matches(typing.get_args(hint)[0], value)
+    if origin is typing.Literal:
+        return value in typing.get_args(hint)
     if origin is typing.Union:
-        return any(matches(member, value) for member in typing.get_args(hint))
+        return any(_matches(member, value) for member in typing.get_args(hint))
     if origin is not None:
         return isinstance(value, origin)
     if isinstance(hint, type):
@@ -261,21 +302,28 @@ def _values_for(
             return list(_GENERIC_VALUES)
         return None
 
-    if annotation in _TYPE_VALUES:
-        return list(_TYPE_VALUES[annotation])
-
-    # Optional[T] / Union[A, B] / A | B
+    # Optional[T] / Union[A, B] / A | B. Members may themselves be containers, so
+    # `list[int] | None` is resolved member by member instead of being rejected.
     members = _union_members(annotation)
     if members is not None:
         values: list[str] = []
         for member in members:
             if member in ("None", "NoneType"):
                 values.extend(_OPTIONAL_VALUES)
-            elif member in _TYPE_VALUES:
-                values.extend(_TYPE_VALUES[member])
-            else:
+                continue
+            expanded = _single_annotation_values(member)
+            if expanded is None:
                 return None
+            values.extend(expanded)
         return values or None
+
+    return _single_annotation_values(annotation)
+
+
+def _single_annotation_values(annotation: str) -> list[str] | None:
+    """Values for one non-union annotation, or None when it cannot be built."""
+    if annotation in _TYPE_VALUES:
+        return list(_TYPE_VALUES[annotation])
 
     # list[X], dict[K, V], set[X], tuple[...] — the element type matters. Passing
     # [0] to something annotated list[QualityReport] raises AttributeError, which
@@ -344,6 +392,29 @@ def _public_functions(tree: ast.Module) -> list[ast.FunctionDef]:
     ]
 
 
+def _param_specs(
+    fn: ast.FunctionDef,
+) -> list[tuple[str, ast.expr | None, ast.expr | None, bool]]:
+    """``(name, annotation, default, keyword_only)`` for every callable parameter.
+
+    ``posonlyargs`` must be passed positionally and ``kwonlyargs`` by name. Calling
+    a keyword-only parameter positionally produces a TypeError that probe used to
+    report as a defect in the user's code, and dropping a positional-only one
+    produced a call with the wrong arity — the same false positive from the other
+    side. Both were real on any function using ``/`` or ``*``.
+    """
+    positional = list(fn.args.posonlyargs) + list(fn.args.args)
+    defaults = list(fn.args.defaults)
+    first_default = len(positional) - len(defaults)
+    specs: list[tuple[str, ast.expr | None, ast.expr | None, bool]] = []
+    for index, arg in enumerate(positional):
+        default = defaults[index - first_default] if index >= first_default else None
+        specs.append((arg.arg, arg.annotation, default, False))
+    for arg, default in zip(fn.args.kwonlyargs, fn.args.kw_defaults, strict=True):
+        specs.append((arg.arg, arg.annotation, default, True))
+    return specs
+
+
 def build_cases(fn: ast.FunctionDef, max_cases: int = 6) -> list[str]:
     """Call expressions for one function: vary one argument at a time.
 
@@ -351,29 +422,31 @@ def build_cases(fn: ast.FunctionDef, max_cases: int = 6) -> list[str]:
     untyped code are still exercised. That makes the argument a guess, which is
     why :func:`probe_module` then narrows which exception types may be reported.
     """
-    args = fn.args.args + fn.args.kwonlyargs
-    defaults_start = len(args) - len(fn.args.defaults)
+    specs = _param_specs(fn)
     values_per_arg: list[list[str]] = []
-    for index, arg in enumerate(args):
-        if index >= defaults_start and fn.args.defaults:
-            default = fn.args.defaults[index - defaults_start]
-        else:
-            default = None
-        values = _values_for(_annotation_name(arg.annotation), default, generic=True)
+    for _name, annotation, default, _keyword_only in specs:
+        values = _values_for(_annotation_name(annotation), default, generic=True)
         if values is None:
             return []
         values_per_arg.append(values)
 
-    if not args:
+    if not specs:
         return [f"{fn.name}()"]
 
+    def render(values: list[str]) -> str:
+        parts = [
+            f"{spec[0]}={value}" if spec[3] else value
+            for spec, value in zip(specs, values, strict=True)
+        ]
+        return f"{fn.name}({', '.join(parts)})"
+
     base = [values[0] for values in values_per_arg]
-    cases = [f"{fn.name}({', '.join(base)})"]
+    cases = [render(base)]
     for position, values in enumerate(values_per_arg):
         for value in values[1:]:
             args_copy = list(base)
             args_copy[position] = value
-            call = f"{fn.name}({', '.join(args_copy)})"
+            call = render(args_copy)
             if call not in cases:
                 cases.append(call)
             if len(cases) >= max_cases:
@@ -476,6 +549,9 @@ def probe_module(
             continue
         if item["outcome"] == "raised":
             if item["error_type"] in raises:
+                continue
+            if item["error_type"] in _ENVIRONMENT_TYPES:
+                # A missing file is our invention, not the code's defect.
                 continue
             if not typed and item["error_type"] not in _GENUINE_TYPES:
                 # The argument was a guess; TypeError/AttributeError here means we

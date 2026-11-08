@@ -179,7 +179,9 @@ Timeout 0 mutations
         runner = self._make_mock_runner(
             results_stdout="Killed 5 mutations\nSurvived 0 mutations"
         )
-        run_mutmut("src/mymodule.py", tests_dir="tests/", runner=runner, use_wsl=False)
+        # No test path: that is what selects the mutmut backend. Naming tests routes
+        # to the built-in engine, which can honour them (see the routing test).
+        run_mutmut("src/mymodule.py", runner=runner, use_wsl=False)
 
 
         # First call should be mutmut run with --paths-to-mutate

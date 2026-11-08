@@ -91,6 +91,32 @@ def _function_returns(fn: ast.AST) -> tuple[bool, bool]:
 _TEST_PATH_RE = re.compile(r"(^|/)tests?(/|$)")
 
 
+_SAFE_YAML_LOADERS = frozenset(
+    {"SafeLoader", "CSafeLoader", "BaseLoader", "CBaseLoader"}
+)
+
+
+def _yaml_loader_is_safe(node: ast.Call) -> bool:
+    """Whether ``yaml.load`` is given a loader that cannot build arbitrary objects.
+
+    ``yaml.load(data, yaml.SafeLoader)`` passes the loader positionally — the
+    documented form — and only the keyword form used to be recognised, so a safe
+    call was reported as a HIGH vulnerability. A positional second argument is the
+    loader in PyYAML's signature, so both spellings count.
+    """
+    candidates: list[ast.expr] = [kw.value for kw in node.keywords if kw.arg == "Loader"]
+    if len(node.args) >= 2:
+        candidates.append(node.args[1])
+    for candidate in candidates:
+        try:
+            name = ast.unparse(candidate)
+        except Exception:
+            continue
+        if name.split(".")[-1] in _SAFE_YAML_LOADERS:
+            return True
+    return False
+
+
 def _is_test_path(filename: str) -> bool:
     """True for files that are test code by naming convention.
 
@@ -427,7 +453,7 @@ class _HeuristicVisitor(ast.NodeVisitor):
                     "refactor",
                 )
             elif module == "yaml" and func.attr == "load":
-                safe_loader = any(kw.arg == "Loader" for kw in node.keywords)
+                safe_loader = _yaml_loader_is_safe(node)
                 if not safe_loader:
                     self._add(
                         DiagnosticKind.VULNERABILITY,

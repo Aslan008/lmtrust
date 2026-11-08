@@ -209,7 +209,7 @@ def _wsl_python_cmd() -> list[str]:
 
 def run_mutmut(
     module: str,
-    tests_dir: str | list[str] = "tests/",
+    tests_dir: str | list[str] = "",
     kill_threshold: float = 0.5,
     runner=_run_command,
     use_wsl: bool | None = None,
@@ -249,13 +249,43 @@ def run_mutmut(
     # Accept one test path or several: the native engine runs a list, the mutmut
     # paths below can only take one, so they use the first.
     requested_tests: list[str | Path] = (
-        [tests_dir] if isinstance(tests_dir, str) else [str(p) for p in tests_dir]
-    ) or ["tests/"]
+        ([tests_dir] if isinstance(tests_dir, str) else [str(p) for p in tests_dir])
+        if tests_dir
+        else []
+    )
+
+    # An explicit test path is honoured by the built-in engine, on every platform.
+    # mutmut 3.7 has no flag for it — the selection lives in the project config
+    # (`pytest_add_cli_args_test_selection`) — so passing one to mutmut silently
+    # measured a different suite. Choosing the engine that can honour the request
+    # is the only way to keep the number honest without editing the user's config.
+    if requested_tests:
+        from lmtrust.mutation import run_mutations
+
+        report = run_mutations(module, requested_tests)
+        if not report.ok:
+            raise RuntimeError(f"mutation testing unavailable: {report.error}")
+        return VerifyResult(
+            killed=report.killed,
+            survived=report.survived,
+            timeout=report.timeout,
+            skipped=max(
+                0,
+                report.total
+                - report.killed
+                - report.survived
+                - report.timeout
+                - report.skipped_unparsable,
+            ),
+            survived_ids=[m.mutant_id for m in report.survivors],
+            raw_output=report.summary(),
+        )
 
     if use_wsl:
         # Convert Windows paths to WSL paths (uses real _run_command)
         module = _to_wsl_path(module)
-        tests_dir = _to_wsl_path(str(requested_tests[0]))
+        # No test path here: mutmut cannot take one, and a caller that named tests
+        # is served by the built-in engine above.
         # Run mutmut via WSL's Python: wsl python3 -m mutmut run ...
         run_cmd = [
             "wsl", "python3", "-m", "mutmut", "run",

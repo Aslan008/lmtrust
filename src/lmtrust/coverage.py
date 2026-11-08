@@ -227,6 +227,49 @@ class CoverageMatrix:
         )
         return "\n".join(lines)
 
+    def to_html(self) -> str:
+        """Render the matrix as a standalone HTML document.
+
+        `lmtrust coverage --format html` advertised html and then fell through to
+        the markdown branch, so the flag silently produced a markdown table.
+        """
+        from html import escape
+
+        covered = self.covered_cells()
+        rows = []
+        for layer in self.layers:
+            cells = []
+            for direction in self.directions:
+                if (layer, direction) in covered:
+                    count = len(self.items_for(layer, direction))
+                    cells.append(f"<td class='covered'>{count}</td>")
+                else:
+                    cells.append("<td class='empty'>—</td>")
+            rows.append(f"<tr><th scope='row'>{escape(layer)}</th>{''.join(cells)}</tr>")
+
+        header = "".join(f"<th scope='col'>{escape(d)}</th>" for d in self.directions)
+        summary = (
+            f"{self.covered_count()}/{self.total_cells()} "
+            f"({self.coverage_pct():.1f}%) — "
+            f"{self.marker_count()} marker, {self.inferred_count()} inferred"
+        )
+        return (
+            "<!DOCTYPE html>\n"
+            '<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+            "<title>LMTrust coverage matrix</title>\n"
+            "<style>\n"
+            "body{font-family:system-ui,sans-serif;margin:2rem}\n"
+            "table{border-collapse:collapse}\n"
+            "th,td{border:1px solid #999;padding:.35rem .6rem;text-align:center}\n"
+            ".covered{background:#d6f5d6}\n.empty{color:#999}\n"
+            "</style>\n</head>\n<body>\n"
+            "<h1>Layer × Direction coverage</h1>\n"
+            f"<table>\n<thead><tr><th></th>{header}</tr></thead>\n"
+            f"<tbody>{''.join(rows)}</tbody>\n</table>\n"
+            f"<p>{escape(summary)}</p>\n"
+            "</body>\n</html>\n"
+        )
+
     def to_dict(self) -> dict:
         return {
             "covered_count": self.covered_count(),

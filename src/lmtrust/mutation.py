@@ -97,6 +97,9 @@ class MutationReport:
     ok: bool = True
     error: str = ""
     note: str = ""
+    # Mutants whose spliced source did not compile. They are excluded from the
+    # score instead of being counted as kills.
+    skipped_unparsable: int = 0
 
     @property
     def kill_score(self) -> float:
@@ -110,6 +113,8 @@ class MutationReport:
             f"{self.kill_score * 100:.1f}% ({self.killed}/{self.total} mutants killed, "
             f"{self.survived} survived, {self.timeout} timeout)"
         )
+        if self.skipped_unparsable:
+            text += f", {self.skipped_unparsable} not compilable (excluded)"
         if self.note:
             text += f" [{self.note}]"
         return text
@@ -126,6 +131,7 @@ class MutationReport:
             "ok": self.ok,
             "error": self.error,
             "note": self.note,
+            "skipped_unparsable": self.skipped_unparsable,
         }
 
 
@@ -139,6 +145,31 @@ def _single_line_span(node: ast.AST) -> bool:
     )
 
 
+def _char_offset(line: str, byte_offset: int) -> int:
+    """Turn a CPython AST column into a str index.
+
+    ``node.col_offset`` counts **UTF-8 bytes**, not characters. Slicing a ``str``
+    with it shifts every edit to the right on a line that holds non-ASCII text.
+    Two symptoms, both reproduced with one Cyrillic word before the mutation:
+
+      * ``x = "привет" + "1"``      -> the offset runs past the line, the splice is
+                                      refused and the mutant is silently dropped;
+      * ``x = "привет" + "1" + "尾"`` -> the wrong token is replaced, so the mutant
+                                      tests something else and still compiles.
+
+    Either way the mutation score is a lie, which is worse than a crash.
+
+    Raises:
+        ValueError: when *byte_offset* does not land on a character boundary.
+    """
+    if byte_offset <= 0:
+        return 0
+    encoded = line.encode("utf-8")
+    if byte_offset > len(encoded):
+        raise ValueError("column outside the line")
+    return len(encoded[:byte_offset].decode("utf-8"))
+
+
 def _splice(source: str, node: ast.AST, replacement: str) -> str | None:
     """Replace a single-line node's exact span with *replacement*."""
     if not _single_line_span(node):
@@ -148,9 +179,12 @@ def _splice(source: str, node: ast.AST, replacement: str) -> str | None:
     if index < 0 or index >= len(lines):
         return None
     line = lines[index]
-    start = node.col_offset  # type: ignore[attr-defined]
-    end = node.end_col_offset  # type: ignore[attr-defined]
-    if start is None or end is None or end < start or end > len(line):
+    try:
+        start = _char_offset(line, node.col_offset)  # type: ignore[attr-defined]
+        end = _char_offset(line, node.end_col_offset)  # type: ignore[attr-defined]
+    except ValueError:
+        return None
+    if end < start or end > len(line):
         return None
     lines[index] = line[:start] + replacement + line[end:]
     return "".join(lines)
@@ -300,9 +334,51 @@ def _clear_bytecode(module_path: Path) -> None:
             pass
 
 
+_BACKUP_SUFFIX = ".lmtrust.bak"
+
+
 def _backup_path(module: Path) -> Path:
     """Sidecar file holding the pre-run bytes of *module*."""
-    return module.with_name(module.name + ".lmtrust.bak")
+    return module.with_name(module.name + _BACKUP_SUFFIX)
+
+
+def repair_interrupted_runs(root: str | Path = ".", max_entries: int = 20000) -> list[Path]:
+    """Restore every source left mutated by a killed run; return what was repaired.
+
+    A sidecar still on disk means the run that wrote it never finished. Nothing
+    else reads those files, so without this a hard-killed `gate --min-mutation`
+    leaves the project with a corrupted module: during the review of this very
+    feature a 300-second timeout doubled the blank lines of
+    ``src/lmtrust/__init__.py`` and 16 tests failed against it, with the correct
+    bytes sitting in the sidecar the whole time.
+
+    The walk is bounded and skips the usual noise directories: this runs on every
+    CLI invocation and must not make a large repository feel slow.
+    """
+    repaired: list[Path] = []
+    skip = {
+        ".git",
+        ".venv",
+        "venv",
+        "node_modules",
+        "__pycache__",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".pytest_cache",
+    }
+    seen = 0
+    for dirpath, dirnames, filenames in os.walk(Path(root)):
+        dirnames[:] = [name for name in dirnames if name not in skip]
+        for name in filenames:
+            if not name.endswith(_BACKUP_SUFFIX):
+                continue
+            seen += 1
+            if seen > max_entries:
+                return repaired
+            target = Path(dirpath) / name[: -len(_BACKUP_SUFFIX)]
+            if recover_stale_backup(target):
+                repaired.append(target)
+    return repaired
 
 
 def recover_stale_backup(module: str | Path) -> bool:
@@ -315,6 +391,10 @@ def recover_stale_backup(module: str | Path) -> bool:
     start-up means the previous run did not finish.
     """
     path = Path(module)
+    if not path.name:
+        # `Path('')` and `Path('.')` are directories, not modules, and asking for
+        # `.with_name()` on one raises ValueError from deep inside pathlib.
+        return False
     backup = _backup_path(path)
     if not backup.exists():
         return False
@@ -441,6 +521,14 @@ def run_mutations(
         for mutant in mutants:
             mutated_source = _apply(source, mutant)
             if mutated_source is None:
+                continue
+            # Never run a mutant that does not compile. A splice landed in the wrong
+            # place would otherwise make pytest fail with SyntaxError, which counts
+            # as a kill — a fabricated 100% score, the exact opposite of the point.
+            try:
+                compile(mutated_source, str(path), "exec")
+            except SyntaxError:
+                report.skipped_unparsable += 1
                 continue
             path.write_text(mutated_source, encoding="utf-8")
             _clear_bytecode(path)

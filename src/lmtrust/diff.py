@@ -46,15 +46,19 @@ def get_changed_files(
     """
     file_ext = profile.file_extension if profile is not None else ".py"
 
+    # Compare ref against the *working tree*, not against HEAD. `ref...HEAD` made
+    # `lmtrust review` blind to every edit that had not been committed yet — the
+    # normal state of a file while someone is working on it. `--against HEAD` now
+    # means "what is different from the last commit", committed or not.
     try:
         result = _run_git(
-            ["diff", "--name-only", "--diff-filter=AM", f"{ref}...HEAD"],
+            ["diff", "--name-only", "--diff-filter=AM", f"{ref}"],
             repo_dir,
         )
     except (FileNotFoundError, subprocess.CalledProcessError):
         try:
             result = _run_git(
-                ["diff", "--name-only", "--diff-filter=AM", "4b825dc642cb6eb9a060e54bf8d69288fbee4904...HEAD"],
+                ["diff", "--name-only", "--diff-filter=AM", "4b825dc642cb6eb9a060e54bf8d69288fbee4904"],
                 repo_dir,
             )
         except (FileNotFoundError, subprocess.CalledProcessError):

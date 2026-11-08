@@ -953,12 +953,27 @@ def _merge_imports(code_blocks: list[str]) -> str:
                 if segment:
                     body_lines.append(segment)
 
+    # `from __future__ import ...` must be the first statement in the file. Leaving
+    # it in encounter order produced merged files that compile() rejects with
+    # "from __future__ imports must occur at the beginning of the file" — a
+    # generated test suite that cannot even be imported.
+    future_lines = [line for line in import_lines if _is_future_import(line)]
+    other_lines = [line for line in import_lines if not _is_future_import(line)]
+
     parts = []
-    if import_lines:
-        parts.append("\n".join(import_lines))
+    if future_lines:
+        parts.append("\n".join(future_lines))
+    if other_lines:
+        parts.append("\n".join(other_lines))
+    if future_lines or other_lines:
         parts.append("")  # blank line after imports
     parts.append("\n\n".join(body_lines))
     return "\n".join(parts)
+
+
+def _is_future_import(line: str) -> bool:
+    """Whether *line* is a `from __future__ import ...` statement."""
+    return line.lstrip().startswith("from __future__ import")
 
 
 def generate_batch(

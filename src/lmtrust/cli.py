@@ -89,7 +89,16 @@ def _derive_module_import(file_path: str) -> str:
 @click.version_option(package_name="lmtrust")
 def cli():
     """LMTrust — Deep Blind Spot Testing Framework."""
-    pass
+    # A sidecar backup on disk means a previous mutation run was killed mid-mutant
+    # and left a source file corrupted. Repair it before anything else runs.
+    from lmtrust.mutation import repair_interrupted_runs
+
+    for repaired in repair_interrupted_runs():
+        click.secho(
+            f"repaired {repaired}: restored from a backup left by an interrupted run",
+            fg="yellow",
+            err=True,
+        )
 
 
 # ── scaffold ─────────────────────────────────────────────────────────────────
@@ -273,6 +282,8 @@ def coverage(test_file, fmt, language=None):
         import json
 
         click.echo(json.dumps(matrix.to_dict(), indent=2, ensure_ascii=False))
+    elif fmt == "html":
+        click.echo(matrix.to_html())
     else:
         click.echo(matrix.to_markdown())
 

@@ -18,6 +18,7 @@ from lmtrust.mutation import (
     MutationReport,
     generate_mutants,
     recover_stale_backup,
+    repair_interrupted_runs,
     run_mutations,
 )
 
@@ -402,6 +403,50 @@ def test_a_run_reports_that_it_repaired_a_previous_crash(tmp_path, monkeypatch):
 
     assert "restored the module" in report.note
     assert src.read_bytes() == original
+
+
+def test_repair_restores_a_sidecar_left_by_a_killed_run(tmp_path):
+    """Nothing reads a backup unless something walks the tree looking for one.
+
+    A 300-second timeout killed `gate --min-mutation` mid-mutant and doubled the
+    blank lines of src/lmtrust/__init__.py; 16 tests then failed against it while
+    the correct bytes sat in the sidecar.
+    """
+    module = tmp_path / "mod.py"
+    pristine = "def f():\n    return 1\n"
+    module.write_text("def f(: broken\n", encoding="utf-8")
+    (tmp_path / "mod.py.lmtrust.bak").write_text(pristine, encoding="utf-8")
+
+    repaired = repair_interrupted_runs(tmp_path)
+
+    assert repaired == [module]
+    assert module.read_text(encoding="utf-8") == pristine
+    assert not (tmp_path / "mod.py.lmtrust.bak").exists()
+
+
+def test_repair_ignores_noise_directories(tmp_path):
+    noisy = tmp_path / ".git"
+    noisy.mkdir()
+    (noisy / "mod.py").write_text("x = 1\n", encoding="utf-8")
+    (noisy / "mod.py.lmtrust.bak").write_text("original\n", encoding="utf-8")
+
+    assert repair_interrupted_runs(tmp_path) == []
+    assert (noisy / "mod.py.lmtrust.bak").exists()
+
+
+def test_repair_is_quiet_when_there_is_nothing_to_do(tmp_path):
+    (tmp_path / "mod.py").write_text("x = 1\n", encoding="utf-8")
+    assert repair_interrupted_runs(tmp_path) == []
+
+
+def test_repair_walks_nested_packages(tmp_path):
+    nested = tmp_path / "pkg" / "inner"
+    nested.mkdir(parents=True)
+    (nested / "mod.py").write_text("broken(\n", encoding="utf-8")
+    (nested / "mod.py.lmtrust.bak").write_text("def g():\n    return 2\n", encoding="utf-8")
+
+    assert len(repair_interrupted_runs(tmp_path)) == 1
+    assert "return 2" in (nested / "mod.py").read_text(encoding="utf-8")
 
 
 def test_mutation_run_leaves_no_bytecode_built_from_a_mutant(tmp_path, monkeypatch):
