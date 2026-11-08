@@ -195,13 +195,33 @@ def _spots_for_chunk(blind_spots: list[BlindSpot], chunk: Chunk) -> list[BlindSp
     """
     if not chunk.functions:
         return blind_spots
-    wanted = set(chunk.functions)
     selected = [
         spot
         for spot in blind_spots
-        if getattr(spot.assumption, "function", "") in wanted
+        if _belongs(getattr(spot.assumption, "function", ""), chunk.functions)
     ]
     return selected or blind_spots
+
+
+def _belongs(function: str, labels: list[str]) -> bool:
+    """Whether a spot's function belongs to a chunk described by *labels*.
+
+    A class is one chunk labelled ``Machine(start, stop)``, while the analysis names
+    its spots ``Machine.start``. Plain equality never matched, so the fallback
+    below handed *every* blind spot to *every* chunk — including chunks of unrelated
+    module-level functions.
+    """
+    for label in labels:
+        if function == label:
+            return True
+        if not (label.endswith(")") and "(" in label):
+            continue
+        class_name, methods = label.split("(", 1)
+        method_names = {name.strip() for name in methods[:-1].split(",")}
+        owner, _, short = function.rpartition(".")
+        if short in method_names and owner in ("", class_name):
+            return True
+    return False
 
 
 def generate_chunked(

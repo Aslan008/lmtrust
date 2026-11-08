@@ -263,10 +263,12 @@ def _collect_function_names(
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             name = f"{parent_name}.{node.name}" if parent_name else node.name
             names.append(name)
-            # Also collect nested functions/classes
-            names.extend(_collect_function_names(node.body, node.name))
+            # Recurse with the *qualified* name: using node.name dropped the outer
+            # path, so a method of Outer.Inner was reported as `Inner.method`.
+            names.extend(_collect_function_names(node.body, name))
         elif isinstance(node, ast.ClassDef):
-            names.extend(_collect_function_names(node.body, node.name))
+            qualified = f"{parent_name}.{node.name}" if parent_name else node.name
+            names.extend(_collect_function_names(node.body, qualified))
     return names
 
 
@@ -294,16 +296,18 @@ def _functions_containing_lines(file_path: Path, line_numbers: list[int]) -> lis
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 start = node.lineno
                 end = getattr(node, "end_lineno", node.lineno)
+                # Use qualified name if inside a class
+                name = f"{parent_name}.{node.name}" if parent_name else node.name
                 # Check if any changed line falls within this function
                 if any(start <= ln <= end for ln in line_set):
-                    # Use qualified name if inside a class
-                    name = f"{parent_name}.{node.name}" if parent_name else node.name
                     found.add(name)
-                # Recurse into nested functions/classes
-                _walk(node.body, node.name)
+                # Recurse with the qualified name, or Outer.Inner.method collapses
+                # to Inner.method.
+                _walk(node.body, name)
             elif isinstance(node, ast.ClassDef):
                 # Recurse into class body
-                _walk(node.body, node.name)
+                qualified = f"{parent_name}.{node.name}" if parent_name else node.name
+                _walk(node.body, qualified)
 
     _walk(tree.body)
     return sorted(found)

@@ -125,7 +125,11 @@ def write_polish_report(
     output_path: str | Path,
     report_format: str = "markdown",
 ) -> Path:
-    """Write polish report or diff to file."""
+    """Write polish report or diff to file.
+
+    Raises:
+        ValueError: when *fmt* is not one of the supported formats.
+    """
     out_p = Path(output_path)
     out_p.parent.mkdir(parents=True, exist_ok=True)
 

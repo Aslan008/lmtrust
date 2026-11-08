@@ -99,8 +99,7 @@ class Expectations:
 
 def _signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
     """Render a compact signature with annotations, without the body."""
-    args: list[str] = []
-    for arg in node.args.args:
+    def render(arg: ast.arg) -> str:
         text = arg.arg
         if arg.annotation is not None:
             try:
@@ -109,7 +108,32 @@ def _signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
                 # Cosmetic only: if the annotation cannot be unparsed we keep the
                 # bare parameter name rather than dropping the signature.
                 pass
+        return text
+
+    # Every parameter, in source order. Visiting only `args.args` produced
+    # `def f(y)` for `def f(x, /, y, *, z=1)`, so the model was asked to write calls
+    # for a signature the function does not have.
+    args: list[str] = []
+    for arg in node.args.posonlyargs:
+        args.append(render(arg))
+    if node.args.posonlyargs:
+        args.append("/")
+    for arg in node.args.args:
+        args.append(render(arg))
+    if node.args.vararg is not None:
+        args.append(f"*{render(node.args.vararg)}")
+    elif node.args.kwonlyargs:
+        args.append("*")
+    for arg, default in zip(node.args.kwonlyargs, node.args.kw_defaults, strict=True):
+        text = render(arg)
+        if default is not None:
+            try:
+                text = f"{text}={ast.unparse(default)}"
+            except Exception:
+                text = f"{text}=..."
         args.append(text)
+    if node.args.kwarg is not None:
+        args.append(f"**{render(node.args.kwarg)}")
     returns = ""
     if node.returns is not None:
         try:

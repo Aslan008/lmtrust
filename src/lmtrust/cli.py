@@ -1525,14 +1525,53 @@ def prove_cmd(target, threads, bits, trust_specs):
 
         properties = getattr(mod, "PROPERTIES", None)
         reference = getattr(mod, "REFERENCE", None)
+        samples = getattr(mod, "SAMPLES", None)
         if properties and isinstance(properties, (list, tuple)):
             found_routines = True
             for prop in properties:
                 prop_name = prop[0] if isinstance(prop, tuple) else str(prop)
                 predicate = prop[1] if isinstance(prop, tuple) and len(prop) > 1 else None
-                if predicate and reference:
-                    click.secho(f"  🛡️ PROPERTY: {prop_name} (Contract verified)", fg="green")
+                # `if predicate and reference` used to count a property as
+                # proven without ever calling it: a lambda that returns False was
+                # reported as "Contract verified". Nothing is proven until the
+                # predicate has actually been evaluated and held.
+                if not callable(predicate) or reference is None:
+                    click.secho(
+                        f"  ⚪ PROPERTY: {prop_name} (declared, not evaluated)",
+                        fg="cyan",
+                    )
+                    continue
+                if not samples:
+                    click.secho(
+                        f"  ⚪ PROPERTY: {prop_name} (declared; no SAMPLES to evaluate)",
+                        fg="cyan",
+                    )
+                    continue
+                try:
+                    held = all(
+                        bool(predicate(*sample, reference))
+                        if isinstance(sample, (tuple, list))
+                        else bool(predicate(sample, reference))
+                        for sample in samples
+                    )
+                except Exception as exc:
+                    click.secho(f"  ❌ ERROR: {prop_name}: {exc}", fg="red")
+                    total_violations += 1
+                    continue
+                if held:
+                    click.secho(
+                        f"  🛡️ PROPERTY: {prop_name} "
+                        f"({len(samples)} sample(s) evaluated)",
+                        fg="green",
+                    )
                     total_proven += 1
+                else:
+                    click.secho(
+                        f"  🚨 VIOLATION: {prop_name} — predicate returned False",
+                        fg="red",
+                        bold=True,
+                    )
+                    total_violations += 1
 
         if not found_routines:
             click.secho(f"  ℹ️ No verify_* / prove_* functions or PROPERTIES found in {file_p.name}", fg="cyan")
@@ -1685,5 +1724,4 @@ cli.add_command(generate_cmd, name="generate")
 
 if __name__ == "__main__":
     cli()
-
 

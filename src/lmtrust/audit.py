@@ -206,7 +206,13 @@ def write_audit_report(
     output_path: str | Path,
     report_format: str = "markdown",
 ) -> Path:
-    """Write audit report to file in Markdown, JSON, or SARIF format."""
+    """Write audit report to file in Markdown, JSON, or SARIF format.
+
+    Raises:
+        ValueError: when *fmt* is not one of the four supported formats. Callers
+            pass a format name, so an unknown one is a caller mistake rather than
+            a result worth writing.
+    """
     out_p = Path(output_path)
     out_p.parent.mkdir(parents=True, exist_ok=True)
 

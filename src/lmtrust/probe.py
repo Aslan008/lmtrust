@@ -165,11 +165,23 @@ for call in calls:
         # arguments legitimately raises SystemExit(2).
         out.append({"call": call, "outcome": "exited"})
     except BaseException as exc:
+        cls = type(exc)
+        # Failures about the world, not about the code: no network, no API key, no
+        # such file. Probing this module reported 31 "crashes" that were all
+        # `AuthenticationError: 401` from an LLM client with no key configured.
+        environmental = isinstance(exc, OSError) or (
+            cls.__module__ not in ("builtins", "exceptions")
+            and any(
+                token in cls.__name__
+                for token in ("Auth", "Connection", "Timeout", "RateLimit", "Permission")
+            )
+        )
         out.append({
             "call": call,
             "outcome": "raised",
-            "error_type": type(exc).__name__,
+            "error_type": cls.__name__,
             "message": str(exc)[:300],
+            "environmental": environmental,
         })
     else:
         hint = resolved_return_hint(fn) if callable(fn) else None
@@ -302,8 +314,10 @@ def _values_for(
             return list(_GENERIC_VALUES)
         return None
 
-    # Optional[T] / Union[A, B] / A | B. Members may themselves be containers, so
-    # `list[int] | None` is resolved member by member instead of being rejected.
+    # `Optional[X]` / `X | None` where X is a class we cannot construct: None is a
+    # legal value and the most useful edge case, so use it. Returning None here
+    # dropped the entire function — every `provider: LLMProvider | None = None`
+    # signature in a library was silently never probed.
     members = _union_members(annotation)
     if members is not None:
         values: list[str] = []
@@ -312,12 +326,25 @@ def _values_for(
                 values.extend(_OPTIONAL_VALUES)
                 continue
             expanded = _single_annotation_values(member)
-            if expanded is None:
-                return None
-            values.extend(expanded)
-        return values or None
+            if expanded:
+                values.extend(expanded)
+        if values:
+            return values
+        return None
 
-    return _single_annotation_values(annotation)
+    built = _single_annotation_values(annotation)
+    if built:
+        return built
+
+    # An annotation we cannot build for (`Widget`, `Protocol`, ...). A literal
+    # default is the only trustworthy value; without one, skipping is safer than
+    # inventing an object and reporting the resulting AttributeError as a defect.
+    if default is not None:
+        try:
+            return [repr(ast.literal_eval(default))]
+        except (ValueError, SyntaxError):
+            return None
+    return None
 
 
 def _single_annotation_values(annotation: str) -> list[str] | None:
@@ -471,6 +498,12 @@ def probe_module(
         report.ok = False
         report.error = f"not found: {path}"
         return report
+    if path.is_dir():
+        # read_source on a directory raised PermissionError on Windows and
+        # IsADirectoryError on Linux, escaping as an unhandled crash.
+        report.ok = False
+        report.error = f"is a directory, not a module: {path}"
+        return report
 
     source = strip_bom(read_source(path))
     try:
@@ -550,8 +583,9 @@ def probe_module(
         if item["outcome"] == "raised":
             if item["error_type"] in raises:
                 continue
-            if item["error_type"] in _ENVIRONMENT_TYPES:
-                # A missing file is our invention, not the code's defect.
+            if item.get("environmental") or item["error_type"] in _ENVIRONMENT_TYPES:
+                # A missing file, an absent API key or an unreachable network is the
+                # world we invented, not a defect in the code.
                 continue
             if not typed and item["error_type"] not in _GENUINE_TYPES:
                 # The argument was a guess; TypeError/AttributeError here means we
@@ -596,12 +630,25 @@ def probe_path(
     child process, so one hang costs one timeout rather than the whole run.
     """
     path = Path(target)
+    if not path.name:
+        # `Path("")` and `Path(".")` are the current directory, and Path("") is the
+        # argument this very module generates for a `str | Path` parameter. Probing
+        # it walked the whole working tree, including vendored .venv code: measured
+        # at over 300 seconds before the run was killed.
+        return []
     if not path.is_dir():
         return [probe_module(path, max_cases=max_cases, timeout=timeout, trust=trust)]
+    # Skip anything inside a dotted directory (.git, .venv, .argent ...): the old
+    # filter only looked at the file's own name, so every vendored package under
+    # .venv was probed as if it were project code.
+    def is_project_code(candidate: Path) -> bool:
+        parts = candidate.relative_to(path).parts
+        return not any(part.startswith(".") or part == "__pycache__" for part in parts)
+
     return [
         probe_module(file_path, max_cases=max_cases, timeout=timeout, trust=trust)
         for file_path in sorted(path.rglob("*.py"))
-        if "__pycache__" not in file_path.parts and not file_path.name.startswith(".")
+        if is_project_code(file_path)
     ]
 
 

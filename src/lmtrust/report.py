@@ -305,7 +305,11 @@ def write_report(
     scaffold_info: ScaffoldInfo | None = None,
     fmt: str = "markdown",
 ) -> Path:
-    """Generate a report and write it to a file. Returns the path."""
+    """Generate a report and write it to a file. Returns the path.
+
+    Raises:
+        ValueError: when *fmt* is not "markdown", "json" or "html".
+    """
     content = generate_report(
         module, coverage, verify_result, scaffold_info, fmt
     )

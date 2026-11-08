@@ -350,6 +350,33 @@ def test_probe_path_walks_a_package(tmp_path):
     assert names == ["one.py", "two.py"]
 
 
+def test_probe_path_skips_files_inside_dotted_directories(tmp_path):
+    """A vendored .venv is not project code: probing it took over 300 seconds."""
+    (tmp_path / "pkg" / ".venv" / "lib").mkdir(parents=True)
+    (tmp_path / "pkg" / ".venv" / "lib" / "vendored.py").write_text(
+        "def f(a: int) -> int:\n    return a\n", encoding="utf-8"
+    )
+    _write(tmp_path / "pkg", "def g(a: int) -> int:\n    return a\n", "real.py")
+
+    reports = probe_path(tmp_path / "pkg", trust=True, timeout=60)
+
+    assert [Path(r.module).name for r in reports] == ["real.py"]
+
+
+def test_probe_path_of_an_empty_string_walks_nothing(tmp_path, monkeypatch):
+    """`Path('')` is the current directory, and probe itself generates that argument."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "big.py").write_text("def f(a: int) -> int:\n    return a\n", encoding="utf-8")
+
+    assert probe_path("", trust=True, timeout=5) == []
+
+
+def test_probe_module_refuses_a_directory(tmp_path):
+    report = probe_module(tmp_path, trust=True, timeout=5)
+    assert report.ok is False
+    assert "directory" in report.error
+
+
 def test_probe_path_accepts_a_single_file(tmp_path):
     path = _write(tmp_path, "def a(x: int) -> int:\n    return x\n")
     reports = probe_path(path, trust=True, timeout=60)

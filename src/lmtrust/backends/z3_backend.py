@@ -30,7 +30,15 @@ of silently fabricating results.
 
 from __future__ import annotations
 
+import threading
 from typing import Any
+
+# Z3 is not thread-safe, and every Solver here shares Z3's implicit global
+# context. Two threads creating and destroying solvers while a third asserts
+# crashed the interpreter with "Windows fatal exception: access violation" inside
+# Z3_solver_assert, failing 2 of 702 dogfood tests intermittently. One lock around
+# the native calls is the price of not corrupting memory; SMT work here is short.
+_Z3_LOCK = threading.RLock()
 
 try:
     import z3 as _z3
@@ -171,16 +179,19 @@ if AVAILABLE:  # pragma: no cover - trivial alias block
             # `threads` is accepted for API compatibility; Z3 decides its own
             # internal parallelism.
             self._ctx = ctx or SMTContext()
-            self._solver = _z3.Solver()
+            with _Z3_LOCK:
+                self._solver = _z3.Solver()
             self._threads = threads
 
         def add(self, assertion: Any) -> None:
             if isinstance(assertion, UnsignedBitVec):
                 assertion = assertion.raw()
-            self._solver.add(assertion)
+            with _Z3_LOCK:
+                self._solver.add(assertion)
 
         def check(self) -> _CheckResult:
-            outcome = self._solver.check()
+            with _Z3_LOCK:
+                outcome = self._solver.check()
             if outcome == _z3.sat:
                 return _CheckResult("SAT")
             if outcome == _z3.unsat:
@@ -188,14 +199,19 @@ if AVAILABLE:  # pragma: no cover - trivial alias block
             return _CheckResult("UNKNOWN")
 
         def model(self) -> _Model:
-            z3_model = self._solver.model()
             assignments: dict[str, Any] = {}
-            for name, ref in self._ctx.vars.items():
-                value = z3_model.eval(ref, model_completion=True)
-                try:
-                    assignments[name] = value.as_long()
-                except AttributeError:  # non-integer value: keep its text form
-                    assignments[name] = str(value)
+            with _Z3_LOCK:
+                z3_model = self._solver.model()
+                # Read the variables of *this* model rather than every variable ever
+                # registered on the shared context. That dictionary only grows, so a
+                # long-lived process evaluated stale names from earlier queries
+                # against the current model (inventing values via model_completion).
+                for decl in z3_model.decls():
+                    value = z3_model.eval(decl(), model_completion=True)
+                    try:
+                        assignments[decl.name()] = value.as_long()
+                    except AttributeError:  # non-integer value: keep its text form
+                        assignments[decl.name()] = str(value)
             return _Model(assignments)
 
     def BitVec(name: str, bits: int, ctx: SMTContext | None = None) -> UnsignedBitVec:
@@ -204,7 +220,8 @@ if AVAILABLE:  # pragma: no cover - trivial alias block
             raise ValueError(f"name must be a non-empty string, got {name!r}")
         if not isinstance(bits, int) or isinstance(bits, bool) or bits <= 0:
             raise ValueError(f"bits must be a positive integer, got {bits!r}")
-        ref = _z3.BitVec(name, bits)
+        with _Z3_LOCK:
+            ref = _z3.BitVec(name, bits)
         if ctx is not None:
             ctx.vars[name] = ref
         return UnsignedBitVec(ref, name, bits)

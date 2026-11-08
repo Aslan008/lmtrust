@@ -97,7 +97,11 @@ def heal_file(
     verify_sandbox: bool = False,
     sandbox_runner: Any = None,
 ) -> HealResult:
-    """Run closed-loop self-healing on a source file."""
+    """Run closed-loop self-healing on a source file.
+
+    Raises:
+        ValueError: when *max_retries* is negative.
+    """
     if max_retries < 0:
         raise ValueError(f"max_retries must be non-negative, got {max_retries}")
 
