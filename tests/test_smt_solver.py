@@ -92,6 +92,10 @@ def test_prove_equivalence_validation():
     with pytest.raises(ValueError, match="bits must be a positive integer"):
         engine.prove_equivalence("x", 0, lambda x: x, lambda x: x)
 
+    # Duplicate variable names must be rejected to prevent false equivalence proofs
+    with pytest.raises(ValueError, match="contains duplicate variable names"):
+        engine.prove_equivalence(["x", "x"], 32, lambda a, b: a - b, lambda a, b: 0)
+
 
 # ── L4b: Fallback when SMT is Unavailable ─────────────────────────────────────
 

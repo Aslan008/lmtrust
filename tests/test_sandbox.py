@@ -432,3 +432,23 @@ class TestFormatErrorsForPrompt:
         result = format_errors_for_prompt([err])
         assert "Traceback" in result
         assert "File" in result
+
+
+def test_parse_pytest_output_ignores_numbers_in_tracebacks_and_strips_crlf():
+    raw = (
+        "AssertionError: expected 99 passed items\r\n"
+        "ERROR tests/a.py::test_x - ImportError: foo\r\n"
+        "=== 1 failed, 1 error in 0.10s ===\r\n"
+    )
+    res = parse_pytest_output(raw)
+    assert res.passed_count == 0
+    assert res.failed_count == 1
+    assert res.error_count == 1
+    assert res.errors[0].error_message == "ImportError: foo"
+
+
+def test_parse_pytest_output_handles_minute_duration_summary():
+    raw = "AssertionError: expected 99 passed\n=== 1 failed in 1m 05s ===\n"
+    res = parse_pytest_output(raw)
+    assert res.passed_count == 0
+    assert res.failed_count == 1

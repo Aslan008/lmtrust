@@ -335,3 +335,32 @@ def test_measure_mutations_reports_a_missing_tool_instead_of_raising(monkeypatch
     result = measure_mutations(tmp_path / "x.py")
     assert result.ok is False
     assert "mutmut" in result.error
+
+
+def test_load_coverage_omit_and_is_omitted(tmp_path):
+    from lmtrust.measure import _is_omitted, _load_coverage_omit, expand_sources, run_gate
+
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.coverage.run]\nomit = ["*/_vendor/*"]\n',
+        encoding="utf-8",
+    )
+    src_dir = tmp_path / "pkg"
+    vendor_dir = src_dir / "_vendor"
+    vendor_dir.mkdir(parents=True)
+    main_py = src_dir / "main.py"
+    main_py.write_text("def ok(): return 1\n", encoding="utf-8")
+    vend_py = vendor_dir / "vend.py"
+    vend_py.write_text("def unused(): return 2\n", encoding="utf-8")
+
+    patterns = _load_coverage_omit(src_dir)
+    assert patterns == ["*/_vendor/*"]
+    assert _is_omitted(vend_py, patterns) is True
+    assert _is_omitted(main_py, patterns) is False
+    assert _is_omitted(vend_py, []) is False
+
+    expanded = expand_sources(src_dir)
+    assert expanded == [main_py]
+
+    gate_res = run_gate(src_dir)
+    assert gate_res.files == 1
+    assert gate_res.ok is True

@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import warnings
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -461,6 +462,132 @@ class CallableProvider:
 
     def complete(self, system_prompt: str, user_prompt: str) -> str:
         return self._fn(system_prompt, user_prompt)
+
+
+class AgentPromptReady(Exception):
+    """Signal raised when no external API key is configured and an IDE/agent
+    LLM should fulfill the prompt directly instead of calling OpenAI."""
+
+    def __init__(self, system_prompt: str, user_prompt: str):
+        super().__init__("Agent-LLM prompt ready")
+        self.system_prompt = system_prompt
+        self.user_prompt = user_prompt
+
+
+class AgentPromptProvider:
+    """Provider that surfaces the exact (system_prompt, user_prompt) for an
+    IDE/agent LLM to answer without requiring OPENAI_API_KEY."""
+
+    def complete(self, system_prompt: str, user_prompt: str) -> str:
+        raise AgentPromptReady(system_prompt, user_prompt)
+
+
+class FileResponseProvider:
+    """Provider that reads an LLM response produced by an IDE/agent from a file or stdin.
+
+    Supports either a plain text/JSON response string, or a multi-step JSON
+    envelope ``{"responses": ["...", "..."]}`` for multi-call commands like
+    ``run`` or ``heal``.
+    """
+
+    def __init__(self, response_path: str | Path):
+        self.response_path = str(response_path)
+        if self.response_path == "-":
+            raw = sys.stdin.read()
+        else:
+            raw = Path(self.response_path).read_text(encoding="utf-8-sig")
+
+        self._responses: list[str]
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            parsed = None
+
+        if isinstance(parsed, dict) and isinstance(parsed.get("responses"), list):
+            self._responses = [str(item) for item in parsed["responses"]]
+        else:
+            self._responses = [raw]
+        self._idx = 0
+
+    def complete(self, system_prompt: str, user_prompt: str) -> str:
+        if not self._responses:
+            raise ValueError(f"Empty response source: {self.response_path}")
+        if self._idx < len(self._responses):
+            val = self._responses[self._idx]
+            self._idx += 1
+            return val
+        return self._responses[-1]
+
+
+class AgentSessionProvider:
+    """Stateful session provider for single- and multi-step Agent-LLM CLI runs.
+
+    Caches completed prompt->response pairs by ``(session_key, sha256(prompts))``
+    in the system temp directory so multi-step pipelines (``generate``, ``run``,
+    ``heal``, ``batch``) can advance one IDE/agent turn per ``--response`` call
+    without re-prompting already completed steps.
+    """
+
+    def __init__(
+        self,
+        *,
+        session_key: str = "default",
+        response_file: str | None = None,
+        emit_prompt: bool = False,
+        session_dir: str | Path | None = None,
+    ):
+        import hashlib
+        import tempfile
+
+        self.emit_prompt = emit_prompt
+        key_hash = hashlib.sha256(session_key.encode("utf-8")).hexdigest()[:16]
+        base_dir = (
+            Path(session_dir)
+            if session_dir is not None
+            else Path(tempfile.gettempdir()) / "lmtrust_agent_session"
+        )
+        self.session_dir = base_dir / key_hash
+        self.session_dir.mkdir(parents=True, exist_ok=True)
+
+        self._queued: list[str] = []
+        if response_file:
+            fp = FileResponseProvider(response_file)
+            self._queued = list(fp._responses)
+        self._consumed = 0
+
+    @staticmethod
+    def _prompt_hash(system_prompt: str, user_prompt: str) -> str:
+        import hashlib
+
+        payload = f"{system_prompt}\n\x00---\x00\n{user_prompt}"
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:20]
+
+    def complete(self, system_prompt: str, user_prompt: str) -> str:
+        p_hash = self._prompt_hash(system_prompt, user_prompt)
+        cache_file = self.session_dir / f"{p_hash}.resp"
+        pending_file = self.session_dir / "pending.txt"
+        pending_hash = (
+            pending_file.read_text(encoding="utf-8").strip()
+            if pending_file.is_file()
+            else ""
+        )
+
+        # Replay earlier completed steps from cache when advancing a pending later step,
+        # or when re-running without a new --response (unless --emit-prompt is forced).
+        if not self.emit_prompt and cache_file.is_file():
+            if not self._queued or (pending_hash and pending_hash != p_hash):
+                return cache_file.read_text(encoding="utf-8")
+
+        if not self.emit_prompt and self._consumed < len(self._queued):
+            resp = self._queued[self._consumed]
+            self._consumed += 1
+            cache_file.write_text(resp, encoding="utf-8")
+            if pending_hash == p_hash and pending_file.is_file():
+                pending_file.unlink(missing_ok=True)
+            return resp
+
+        pending_file.write_text(p_hash, encoding="utf-8")
+        raise AgentPromptReady(system_prompt, user_prompt)
 
 
 class OpenAIProvider:

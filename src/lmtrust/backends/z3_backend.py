@@ -126,20 +126,38 @@ if AVAILABLE:  # pragma: no cover - trivial alias block
         def __floordiv__(self, other: Any) -> UnsignedBitVec:
             return self._wrap(_z3.UDiv(self._ref, self._unwrap(other)))
 
+        def __rfloordiv__(self, other: Any) -> UnsignedBitVec:
+            return self._wrap(_z3.UDiv(self._unwrap(other), self._ref))
+
         def __truediv__(self, other: Any) -> UnsignedBitVec:
             return self._wrap(_z3.UDiv(self._ref, self._unwrap(other)))
+
+        def __rtruediv__(self, other: Any) -> UnsignedBitVec:
+            return self._wrap(_z3.UDiv(self._unwrap(other), self._ref))
 
         def __mod__(self, other: Any) -> UnsignedBitVec:
             return self._wrap(_z3.URem(self._ref, self._unwrap(other)))
 
+        def __rmod__(self, other: Any) -> UnsignedBitVec:
+            return self._wrap(_z3.URem(self._unwrap(other), self._ref))
+
         def __and__(self, other: Any) -> UnsignedBitVec:
             return self._wrap(self._ref & self._unwrap(other))
+
+        def __rand__(self, other: Any) -> UnsignedBitVec:
+            return self._wrap(self._unwrap(other) & self._ref)
 
         def __or__(self, other: Any) -> UnsignedBitVec:
             return self._wrap(self._ref | self._unwrap(other))
 
+        def __ror__(self, other: Any) -> UnsignedBitVec:
+            return self._wrap(self._unwrap(other) | self._ref)
+
         def __xor__(self, other: Any) -> UnsignedBitVec:
             return self._wrap(self._ref ^ self._unwrap(other))
+
+        def __rxor__(self, other: Any) -> UnsignedBitVec:
+            return self._wrap(self._unwrap(other) ^ self._ref)
 
         def __invert__(self) -> UnsignedBitVec:
             return self._wrap(~self._ref)
@@ -147,10 +165,16 @@ if AVAILABLE:  # pragma: no cover - trivial alias block
         def __lshift__(self, other: Any) -> UnsignedBitVec:
             return self._wrap(self._ref << self._unwrap(other))
 
+        def __rlshift__(self, other: Any) -> UnsignedBitVec:
+            return self._wrap(self._unwrap(other) << self._ref)
+
         def __rshift__(self, other: Any) -> UnsignedBitVec:
             # Logical shift: `>>` on a Z3 BitVec is arithmetic, which would
             # sign-extend and contradict the unsigned model of this module.
             return self._wrap(_z3.LShR(self._ref, self._unwrap(other)))
+
+        def __rrshift__(self, other: Any) -> UnsignedBitVec:
+            return self._wrap(_z3.LShR(self._unwrap(other), self._ref))
 
         def __neg__(self) -> UnsignedBitVec:
             return self._wrap(-self._ref)

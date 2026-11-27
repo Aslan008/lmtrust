@@ -51,6 +51,38 @@ def test_raises_section_stops_at_a_blank_line():
     assert declared_raises(doc) == {"ValueError"}
 
 
+def test_union_members_nested_bracket_splitting():
+    from lmtrust.probe import _union_members, _values_for
+    # Comma inside dict[...] must not break splitting
+    members = _union_members("Union[dict[str, int], list[str]]")
+    assert members == ["dict[str, int]", "list[str]"]
+
+    # PEP 604 pipe with nested brackets
+    members_pipe = _union_members("dict[str, int] | tuple[int, str]")
+    assert members_pipe == ["dict[str, int]", "tuple[int, str]"]
+
+    # Values for complex nested union must be successfully generated
+    vals = _values_for("Union[dict[str, int], tuple[int, str]]", None)
+    assert vals is not None
+    assert "{}" in vals
+    assert "()" in vals
+
+
+def test_probe_async_function(tmp_path):
+    source = """
+async def compute(x: int) -> int:
+    if x < 0:
+        raise ZeroDivisionError("negative value forbidden")
+    return x + 10
+"""
+    p = _write(tmp_path, source, "async_mod.py")
+    report = probe_path(p, trust=True)[0]
+    assert report.functions == 1
+    assert report.cases >= 1
+    assert report.crashes == 1
+    assert any(f.function == "compute" and f.error_type == "ZeroDivisionError" for f in report.findings)
+
+
 # ── build_cases ────────────────────────────────────────────────────────────
 
 

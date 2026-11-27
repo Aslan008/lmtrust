@@ -78,6 +78,28 @@ def test_right_shift_is_logical_not_arithmetic():
     assert result.is_sat is True
 
 
+def test_reverse_arithmetic_and_bitwise_operators():
+    """Integer on left-hand side must evaluate to UnsignedBitVec terms, not TypeError."""
+    ctx = z3_backend.SMTContext()
+    x = z3_backend.BitVec("x", 32, ctx=ctx)
+
+    term_div = 100 // x
+    term_mod = 100 % x
+    term_and = 0xFF & x
+    term_or = 0x01 | x
+    term_xor = 0xAA ^ x
+    term_lshift = 1 << x
+    term_rshift = 100 >> x
+
+    assert isinstance(term_div, z3_backend.UnsignedBitVec)
+    assert isinstance(term_mod, z3_backend.UnsignedBitVec)
+    assert isinstance(term_and, z3_backend.UnsignedBitVec)
+    assert isinstance(term_or, z3_backend.UnsignedBitVec)
+    assert isinstance(term_xor, z3_backend.UnsignedBitVec)
+    assert isinstance(term_lshift, z3_backend.UnsignedBitVec)
+    assert isinstance(term_rshift, z3_backend.UnsignedBitVec)
+
+
 def test_self_test_passes_for_the_bundled_backend():
     assert self_test(SMTVerificationEngine()) == []
 

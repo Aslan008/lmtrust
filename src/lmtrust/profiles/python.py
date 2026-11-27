@@ -137,9 +137,10 @@ class PythonProfile:
                     end = getattr(node, "end_lineno", start)
                     if any(start <= ln <= end for ln in line_set):
                         found.add(name)
-                    _walk(node.body, node.name)
+                    _walk(node.body, name)
                 elif isinstance(node, ast.ClassDef):
-                    _walk(node.body, node.name)
+                    qualified = f"{parent_name}.{node.name}" if parent_name else node.name
+                    _walk(node.body, qualified)
 
         _walk(tree.body)
         return sorted(found)

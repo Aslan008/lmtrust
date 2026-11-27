@@ -87,6 +87,13 @@ from lmtrust.smt_solver import (
     is_smt_available,
 )
 from lmtrust.verify import VerifyResult, parse_mutmut_results, run_mutmut
+from lmtrust.xray import (
+    XrayAvailability,
+    XrayResult,
+    XrayUnavailable,
+    run_xray,
+)
+from lmtrust.xray import availability as xray_availability
 
 __all__ = [
     "AnalysisResult",
@@ -123,6 +130,9 @@ __all__ = [
     "TestItem",
     "TestRunResult",
     "VerifyResult",
+    "XrayAvailability",
+    "XrayResult",
+    "XrayUnavailable",
     "analyze_coverage",
     "analyze_file",
     "analyze_source",
@@ -154,7 +164,9 @@ __all__ = [
     "run_mutmut",
     "run_polish",
     "run_pytest_sandbox",
+    "run_xray",
     "scaffold_tests",
     "write_audit_report",
     "write_polish_report",
+    "xray_availability",
 ]

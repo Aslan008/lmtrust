@@ -228,9 +228,12 @@ def _parse_hunk_new_lines(diff_text: str) -> list[int]:
 
     for match in hunk_re.finditer(diff_text):
         new_start = int(match.group(1))
-        new_count = int(match.group(2)) if match.group(2) else 1
-        for i in range(new_start, new_start + new_count):
-            lines.append(i)
+        new_count = int(match.group(2)) if match.group(2) is not None else 1
+        if new_count == 0:
+            lines.append(max(1, new_start))
+        else:
+            for i in range(new_start, new_start + new_count):
+                lines.append(i)
 
     return lines
 

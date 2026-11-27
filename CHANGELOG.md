@@ -45,6 +45,16 @@ This version is not on PyPI yet; `pip install lmtrust` currently resolves to
   coverage, maximum HIGH-severity findings, minimum mutation score. Exit code is
   0 or 1, so it drops straight into CI. Coverage over a directory runs the suite
   once and reads every file from a single report, not once per file.
+- **Optional xray runtime profiling** (`lmtrust/xray/`, vendored from
+  `Hray/xray-proto`). `lmtrust xray <script>` profiles CPU, waiting, memory and
+  per-line hotspots and writes a self-contained HTML report plus JSON.
+  `lmtrust run --xray` adds a profile to the pipeline; `lmtrust run --full`
+  profiles only a runnable entry point whose analysis mentions performance
+  (direction D9) or whose source contains a hot-loop/allocation pattern.
+  Nothing launches implicitly: a plain `run` never touches xray. The bridge
+  keeps xray out of the LMTrust process (child interpreter, `atexit` isolation)
+  and requires Python 3.12+ only for Python targets, preserving LMTrust's 3.10
+  floor. Compact hotspots are embedded in the markdown/JSON pipeline report.
 - **`lmtrust measure`** reports line coverage *and* mutation score together and
   diagnoses the gap between them ("coverage without assertions"). A single axis
   hides half of the tool's own weakness.

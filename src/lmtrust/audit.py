@@ -71,7 +71,7 @@ def run_audit(
         matched_files: list[Path] = []
 
         # Extensions to consider
-        exts = {".py", ".cs", ".rs", ".cpp", ".hpp", ".c", ".h", ".cc"}
+        exts = {".py", ".cs", ".rs", ".cpp", ".hpp", ".c", ".h", ".cc", ".lean"}
         for p in target_path.glob(pattern):
             if p.is_file() and p.suffix.lower() in exts and not any(part.startswith(".") for part in p.parts):
                 # Skip virtualenv and cache dirs

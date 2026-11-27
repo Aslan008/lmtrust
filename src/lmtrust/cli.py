@@ -20,6 +20,9 @@ from pathlib import Path
 import click
 
 from lmtrust.analyze import (
+    AgentPromptReady,
+    AgentSessionProvider,
+    LLMProvider,
     OpenAIProvider,
     analyze_file,
     audit_file,
@@ -28,6 +31,11 @@ from lmtrust.audit import (
     format_audit_terminal,
     run_audit,
     write_audit_report,
+)
+from lmtrust.backends.lean_backend import (
+    LeanVerificationEngine,
+    is_lean_available,
+    self_test_lean,
 )
 from lmtrust.coverage import analyze_coverage
 from lmtrust.diff import (
@@ -85,6 +93,67 @@ def _derive_module_import(file_path: str) -> str:
     return f"from {module_dotted} import *"
 
 
+def _resolve_provider(
+    *,
+    model: str = "gpt-4o-mini",
+    api_key: str | None = None,
+    base_url: str | None = None,
+    json_mode: bool = False,
+    response_file: str | None = None,
+    emit_prompt: bool = False,
+    session_key: str = "default",
+) -> LLMProvider:
+    """Resolve the LLM provider, defaulting to Agent-LLM session mode when no API key is set."""
+    if response_file or emit_prompt or (not api_key and not base_url):
+        return AgentSessionProvider(
+            session_key=session_key,
+            response_file=response_file,
+            emit_prompt=emit_prompt,
+        )
+    return OpenAIProvider(
+        model=model,
+        api_key=api_key or "",
+        base_url=base_url,
+        json_mode=json_mode,
+    )
+
+
+def _emit_agent_prompt(exc: AgentPromptReady, prompt_out: str | None = None) -> None:
+    """Print or write the exact (system_prompt, user_prompt) for an IDE/agent LLM."""
+    if prompt_out:
+        out_path = Path(prompt_out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = (
+            "[SYSTEM PROMPT]\n"
+            f"{exc.system_prompt}\n\n"
+            "[USER PROMPT]\n"
+            f"{exc.user_prompt}\n"
+        )
+        out_path.write_text(payload, encoding="utf-8")
+        click.secho(
+            f"✓ Agent-LLM prompt written to {out_path} ({len(payload)} chars). "
+            "Pass your response via --response <file>.",
+            fg="cyan",
+        )
+        return
+
+    click.secho(
+        "=== LMTrust Agent-LLM Mode (no OPENAI_API_KEY required) ===",
+        fg="cyan",
+        bold=True,
+    )
+    click.echo(
+        "Act as the LLM for this step and pass your response via "
+        "--response <file> (or --response - via stdin). "
+        "Use --prompt-out <file> on large files, or set OPENAI_API_KEY / --base-url.\n"
+    )
+    click.secho("[SYSTEM PROMPT]", bold=True)
+    click.echo(exc.system_prompt)
+    click.echo("")
+    click.secho("[USER PROMPT]", bold=True)
+    click.echo(exc.user_prompt)
+
+
 @click.group()
 @click.version_option(package_name="lmtrust")
 def cli():
@@ -117,7 +186,7 @@ def cli():
 )
 @click.option(
     "--language", default=None,
-    help="Source language (python, csharp, rust, cpp). Auto-detected from extension if omitted.",
+    help="Source language (python, csharp, rust, cpp, lean). Auto-detected from extension if omitted.",
 )
 def scaffold(file_path, output, layers, language=None):
     """Generate a test skeleton from a source file."""
@@ -155,7 +224,7 @@ def scaffold(file_path, output, layers, language=None):
 )
 @click.option(
     "--language", default=None,
-    help="Source language (python, csharp, rust, cpp). Auto-detected from extension if omitted.",
+    help="Source language (python, csharp, rust, cpp, lean). Auto-detected from extension if omitted.",
 )
 def verify(module, tests_dir, kill_threshold, language=None):
     """Run mutation testing on a module and report kill score."""
@@ -271,7 +340,7 @@ def probe_cmd(module, max_cases, timeout, trust, json_path):
 )
 @click.option(
     "--language", default=None,
-    help="Source language (python, csharp, rust, cpp). Auto-detected from extension if omitted.",
+    help="Source language (python, csharp, rust, cpp, lean). Auto-detected from extension if omitted.",
 )
 def coverage(test_file, fmt, language=None):
     """Show the Layer x Direction coverage matrix for a test file."""
@@ -311,7 +380,7 @@ def coverage(test_file, fmt, language=None):
 )
 @click.option(
     "--language", default=None,
-    help="Source language (python, csharp, rust, cpp). Auto-detected from extension if omitted.",
+    help="Source language (python, csharp, rust, cpp, lean). Auto-detected from extension if omitted.",
 )
 def report(file_path, fmt, output, test_file, verify_module, language=None):
     """Generate a structured report for a module."""
@@ -384,27 +453,41 @@ def report(file_path, fmt, output, test_file, verify_module, language=None):
 )
 @click.option(
     "--language", default=None,
-    help="Source language (python, csharp, rust, cpp). Auto-detected from extension if omitted.",
+    help="Source language (python, csharp, rust, cpp, lean). Auto-detected from extension if omitted.",
 )
-def analyze(file_path, model, base_url, fmt, output, diff=False, base_ref="HEAD", json_mode=False, language=None):
-    """Analyze a Python file for assumptions and invariants using an LLM.
+@click.option(
+    "--response", "response_file", default=None,
+    help="Path to IDE/agent LLM response file (or '-' for stdin); bypasses OpenAI API.",
+)
+@click.option(
+    "--emit-prompt", is_flag=True, default=False,
+    help="Print the LLM prompt and exit (default when OPENAI_API_KEY is not set).",
+)
+@click.option(
+    "--prompt-out", default=None,
+    help="Write the Agent-LLM prompt to a file instead of stdout (avoids terminal truncation).",
+)
+def analyze(
+    file_path, model, base_url, fmt, output, diff=False, base_ref="HEAD",
+    json_mode=False, language=None, response_file=None, emit_prompt=False, prompt_out=None,
+):
+    """Analyze a source file for assumptions and invariants.
 
-    Requires OPENAI_API_KEY environment variable (or --base-url for custom
-    endpoints). Install the LLM dependency with: pip install lmtrust[analyze]
+    Uses the IDE/agent LLM by default when OPENAI_API_KEY is not set
+    (prints prompt or consumes --response). Set OPENAI_API_KEY or --base-url
+    to delegate to an OpenAI-compatible API.
     """
     import os
 
     api_key = os.environ.get("OPENAI_API_KEY", "")
-    if not api_key and not base_url:
-        click.secho(
-            "Error: OPENAI_API_KEY not set. Set it or use --base-url for "
-            "custom endpoints.",
-            fg="red",
-            err=True,
-        )
-        sys.exit(1)
-
-    provider = OpenAIProvider(model=model, api_key=api_key, base_url=base_url, json_mode=json_mode)
+    provider = _resolve_provider(
+        model=model,
+        api_key=api_key,
+        base_url=base_url,
+        json_mode=json_mode,
+        response_file=response_file,
+        emit_prompt=emit_prompt,
+    )
     _profile = get_profile(language) if language else get_profile(detect_language(file_path))
 
     changed_functions = None
@@ -422,6 +505,9 @@ def analyze(file_path, model, base_url, fmt, output, diff=False, base_ref="HEAD"
 
     try:
         result = analyze_file(file_path, provider=provider, functions=changed_functions)
+    except AgentPromptReady as exc:
+        _emit_agent_prompt(exc, prompt_out=prompt_out)
+        return
     except ImportError as e:
         click.secho(f"Error: {e}", fg="red", err=True)
         sys.exit(1)
@@ -471,28 +557,46 @@ def analyze(file_path, model, base_url, fmt, output, diff=False, base_ref="HEAD"
 @click.option("--output", "-o", default=None, help="Output file path.")
 @click.option(
     "--language", default=None,
-    help="Source language (python, csharp, rust, cpp). Auto-detected from extension if omitted.",
+    help="Source language (python, csharp, rust, cpp, lean). Auto-detected from extension if omitted.",
 )
-def map_cmd(file_path, test_file, model, base_url, fmt, output, language=None):
+@click.option(
+    "--response", "response_file", default=None,
+    help="Path to IDE/agent LLM response file (or '-' for stdin); bypasses OpenAI API.",
+)
+@click.option(
+    "--emit-prompt", is_flag=True, default=False,
+    help="Print the LLM prompt and exit (default when OPENAI_API_KEY is not set).",
+)
+@click.option(
+    "--prompt-out", default=None,
+    help="Write the Agent-LLM prompt to a file instead of stdout (avoids terminal truncation).",
+)
+def map_cmd(
+    file_path, test_file, model, base_url, fmt, output,
+    language=None, response_file=None, emit_prompt=False, prompt_out=None,
+):
     """Analyze a file and map assumptions to blind spots.
 
-    Combines Step 1 (Analyze) and Step 2 (Map): extracts assumptions via
-    LLM, then cross-references with coverage matrix to find blind spots.
+    Combines Step 1 (Analyze) and Step 2 (Map): uses IDE/agent LLM by default
+    when OPENAI_API_KEY is not set, or delegates to OpenAI API when configured.
     """
     import os
 
     api_key = os.environ.get("OPENAI_API_KEY", "")
-    if not api_key and not base_url:
-        click.secho(
-            "Error: OPENAI_API_KEY not set. Set it or use --base-url.",
-            fg="red", err=True,
-        )
-        sys.exit(1)
-
-    provider = OpenAIProvider(model=model, api_key=api_key, base_url=base_url)
+    provider = _resolve_provider(
+        model=model,
+        api_key=api_key,
+        base_url=base_url,
+        response_file=response_file,
+        emit_prompt=emit_prompt,
+        session_key=str(Path(file_path).resolve()),
+    )
 
     try:
         analysis = analyze_file(file_path, provider=provider)
+    except AgentPromptReady as exc:
+        _emit_agent_prompt(exc, prompt_out=prompt_out)
+        return
     except ImportError as e:
         click.secho(f"Error: {e}", fg="red", err=True)
         sys.exit(1)
@@ -550,7 +654,7 @@ def map_cmd(file_path, test_file, model, base_url, fmt, output, language=None):
 )
 @click.option(
     "--language", default=None,
-    help="Source language (python, csharp, rust, cpp). Auto-detected from extension if omitted.",
+    help="Source language (python, csharp, rust, cpp, lean). Auto-detected from extension if omitted.",
 )
 @click.option(
     "--expectations", "-E", "expectation_paths",
@@ -563,30 +667,45 @@ def map_cmd(file_path, test_file, model, base_url, fmt, output, language=None):
         "time."
     ),
 )
+@click.option(
+    "--response", "response_file", default=None,
+    help="Path to IDE/agent LLM response file (or '-' for stdin); bypasses OpenAI API.",
+)
+@click.option(
+    "--emit-prompt", is_flag=True, default=False,
+    help="Print the LLM prompt and exit (default when OPENAI_API_KEY is not set).",
+)
+@click.option(
+    "--prompt-out", default=None,
+    help="Write the Agent-LLM prompt to a file instead of stdout (avoids terminal truncation).",
+)
 def generate_cmd(
     file_path, test_file, output, model, base_url, module_import, language=None,
-    expectation_paths=(),
+    expectation_paths=(), response_file=None, emit_prompt=False, prompt_out=None,
 ):
     """Generate blind-spot tests for a source file.
 
-    Combines Step 1-3: Analyze → Map → Generate.  Produces a test file
-    with tests that violate each uncovered assumption.
+    Combines Step 1-3: Analyze → Map → Generate.  Uses IDE/agent LLM by
+    default when OPENAI_API_KEY is not set, or delegates to OpenAI API.
     """
     import os
 
     api_key = os.environ.get("OPENAI_API_KEY", "")
-    if not api_key and not base_url:
-        click.secho(
-            "Error: OPENAI_API_KEY not set. Set it or use --base-url.",
-            fg="red", err=True,
-        )
-        sys.exit(1)
-
     _profile = get_profile(language) if language else get_profile(detect_language(file_path))
-    provider = OpenAIProvider(model=model, api_key=api_key, base_url=base_url)
+    provider = _resolve_provider(
+        model=model,
+        api_key=api_key,
+        base_url=base_url,
+        response_file=response_file,
+        emit_prompt=emit_prompt,
+        session_key=str(Path(file_path).resolve()),
+    )
 
     try:
         analysis = analyze_file(file_path, provider=provider)
+    except AgentPromptReady as exc:
+        _emit_agent_prompt(exc, prompt_out=prompt_out)
+        return
     except ImportError as e:
         click.secho(f"Error: {e}", fg="red", err=True)
         sys.exit(1)
@@ -630,6 +749,9 @@ def generate_cmd(
             profile=_profile,
             expectations=expectations,
         )
+    except AgentPromptReady as exc:
+        _emit_agent_prompt(exc, prompt_out=prompt_out)
+        return
     except Exception as e:
         click.secho(f"Error: {e}", fg="red", err=True)
         sys.exit(1)
@@ -699,19 +821,60 @@ def generate_cmd(
     help="Use OpenAI JSON mode for structured output (fewer parsing errors).",
 )
 @click.option(
-    "--language", default=None,
-    help="Source language (python, csharp, rust, cpp). Auto-detected from extension if omitted.",
+    "--xray", "with_xray", is_flag=True, default=False,
+    help="Profile the target with xray after generation (explicit request). "
+         "Python targets need Python 3.12+; C/C++ targets need a compiler.",
 )
-def run(file_path, test_file, output, report_path, verify, model, base_url, fmt, module_import=None, runtime_heal=False, heal_retries=3, diff=False, base_ref="HEAD", json_mode=False, language=None):
+@click.option(
+    "--xray-mode",
+    type=click.Choice(["sample", "auto", "exact"], case_sensitive=False),
+    default="sample",
+    show_default=True,
+    help="xray profiler mode: sampler (cheap), auto (adaptive counters), exact (slow).",
+)
+@click.option(
+    "--xray-memory", is_flag=True, default=False,
+    help="Ask xray to attribute Python memory allocations per line (slower).",
+)
+@click.option(
+    "--xray-arg", "xray_args", multiple=True,
+    help="Argument passed to the profiled program (repeatable).",
+)
+@click.option(
+    "--xray-timeout", default=600, type=int,
+    help="Wall-clock limit for the xray child process, seconds (default: 600).",
+)
+@click.option(
+    "--xray-output", default=None,
+    help="Base path for the xray HTML/JSON artifacts (default: reports/xray/xray_<stem>).",
+)
+@click.option(
+    "--full", is_flag=True, default=False,
+    help="Full run: enable verification and profile only when the target is "
+         "runnable and the analysis contains performance blind spots.",
+)
+@click.option(
+    "--language", default=None,
+    help="Source language (python, csharp, rust, cpp, lean). Auto-detected from extension if omitted.",
+)
+@click.option(
+    "--response", "response_file", default=None,
+    help="Path to IDE/agent LLM response file (or '-' for stdin); bypasses OpenAI API.",
+)
+@click.option(
+    "--emit-prompt", is_flag=True, default=False,
+    help="Print the LLM prompt and exit (default when OPENAI_API_KEY is not set).",
+)
+@click.option(
+    "--prompt-out", default=None,
+    help="Write the Agent-LLM prompt to a file instead of stdout (avoids terminal truncation).",
+)
+def run(file_path, test_file, output, report_path, verify, model, base_url, fmt, module_import=None, runtime_heal=False, heal_retries=3, diff=False, base_ref="HEAD", json_mode=False, language=None, with_xray=False, xray_mode="sample", xray_memory=False, xray_args=(), xray_timeout=600, xray_output=None, full=False, response_file=None, emit_prompt=False, prompt_out=None):
     """Run the full pipeline: Analyze → Map → Generate → [Verify] → Report.
 
-    This is the end-to-end command.  It extracts assumptions via LLM,
-    cross-references with existing test coverage, generates blind-spot
-    tests, optionally runs mutmut, and produces a final report.
-
-    Requires OPENAI_API_KEY environment variable (or --base-url for
-    custom endpoints).  Install the LLM dependency with:
-    pip install lmtrust[analyze]
+    Uses the IDE/agent LLM by default when OPENAI_API_KEY is not set, or
+    delegates to an OpenAI-compatible API when OPENAI_API_KEY / --base-url
+    is configured.
     """
     import os
 
@@ -719,15 +882,15 @@ def run(file_path, test_file, output, report_path, verify, model, base_url, fmt,
     from lmtrust.map import map_assumptions
 
     api_key = os.environ.get("OPENAI_API_KEY", "")
-    if not api_key and not base_url:
-        click.secho(
-            "Error: OPENAI_API_KEY not set. Set it or use --base-url.",
-            fg="red", err=True,
-        )
-        sys.exit(1)
-
     _profile = get_profile(language) if language else get_profile(detect_language(file_path))
-    provider = OpenAIProvider(model=model, api_key=api_key, base_url=base_url, json_mode=json_mode)
+    provider = _resolve_provider(
+        model=model,
+        api_key=api_key,
+        base_url=base_url,
+        json_mode=json_mode,
+        response_file=response_file,
+        emit_prompt=emit_prompt,
+    )
     module_name = Path(file_path).stem
 
     # ── Step 1: Analyze ──────────────────────────────────────────────────────
@@ -748,6 +911,9 @@ def run(file_path, test_file, output, report_path, verify, model, base_url, fmt,
 
     try:
         analysis = analyze_file(file_path, provider=provider, functions=changed_functions)
+    except AgentPromptReady as exc:
+        _emit_agent_prompt(exc, prompt_out=prompt_out)
+        return
     except ImportError as e:
         click.secho(f"Error: {e}", fg="red", err=True)
         sys.exit(1)
@@ -783,6 +949,9 @@ def run(file_path, test_file, output, report_path, verify, model, base_url, fmt,
             runtime_max_retries=heal_retries,
             profile=_profile,
         )
+    except AgentPromptReady as exc:
+        _emit_agent_prompt(exc, prompt_out=prompt_out)
+        return
     except Exception as e:
         click.secho(f"Error: {e}", fg="red", err=True)
         sys.exit(1)
@@ -795,6 +964,8 @@ def run(file_path, test_file, output, report_path, verify, model, base_url, fmt,
 
     # ── Step 4: Verify (optional) ────────────────────────────────────────────
     verify_result = None
+    if full and not verify:
+        verify = True
     if verify:
         click.secho("Step 4: Running mutmut verification...", bold=True)
         try:
@@ -805,6 +976,69 @@ def run(file_path, test_file, output, report_path, verify, model, base_url, fmt,
     else:
         click.secho("Step 4: Verify (skipped, use --verify to enable)",
                     dim=True)
+
+    # ── Step 4b: xray profile (opt-in only) ──────────────────────────────────
+    xray_section = None
+    xray_requested = with_xray or full
+    if xray_requested:
+        from lmtrust.xray import (
+            XrayUnavailable,
+            format_summary,
+            is_runnable_script,
+            needs_profiling,
+            run_xray,
+        )
+
+        should_profile = True
+        profile_reason = "requested with --xray"
+        if not with_xray:  # --full: conservative auto-policy
+            should_profile, profile_reason = needs_profiling(
+                file_path, analysis, blind_report
+            )
+
+        if should_profile:
+            click.secho(
+                f"Step 4b: Profiling with xray ({xray_mode})...", bold=True
+            )
+            if with_xray and not is_runnable_script(file_path):
+                click.secho(
+                    "  Warning: target does not look like a runnable entry point; "
+                    "xray will measure import-time work only.",
+                    fg="yellow",
+                    err=True,
+                )
+            if not xray_output:
+                xray_output = str(
+                    Path("reports") / "xray" / f"xray_{Path(file_path).stem}"
+                )
+            try:
+                xray_result = run_xray(
+                    file_path,
+                    args=xray_args,
+                    mode=xray_mode,
+                    memory=xray_memory,
+                    output=xray_output,
+                    timeout=xray_timeout,
+                )
+            except (XrayUnavailable, FileNotFoundError, ValueError) as exc:
+                click.secho(f"  xray skipped: {exc}", fg="yellow", err=True)
+            else:
+                for line in format_summary(xray_result).splitlines():
+                    click.echo(f"  {line}")
+                xray_section = xray_result.to_report_dict()
+                if not xray_result.ok:
+                    click.secho(
+                        f"  xray finished with status {xray_result.status}",
+                        fg="yellow",
+                        err=True,
+                    )
+        else:
+            click.secho(f"  xray skipped: {profile_reason}", dim=True)
+    else:
+        click.secho(
+            "Step 4b: xray profile (skipped, use --xray or --full to enable)",
+            dim=True,
+        )
 
     # ── Step 5: Report ───────────────────────────────────────────────────────
     click.secho("Step 5: Generating report...", bold=True)
@@ -817,6 +1051,7 @@ def run(file_path, test_file, output, report_path, verify, model, base_url, fmt,
 
     report_content = generate_report(
         module_name, cov_matrix, verify_result, scaffold_info, fmt,
+        xray_report=xray_section,
     )
 
     if report_path:
@@ -881,39 +1116,43 @@ def run(file_path, test_file, output, report_path, verify, model, base_url, fmt,
 )
 @click.option(
     "--language", default=None,
-    help="Source language (python, csharp, rust, cpp). Auto-detected from extension if omitted.",
+    help="Source language (python, csharp, rust, cpp, lean). Auto-detected from extension if omitted.",
+)
+@click.option(
+    "--response", "response_file", default=None,
+    help="Path to IDE/agent LLM response file (or '-' for stdin); bypasses OpenAI API.",
+)
+@click.option(
+    "--emit-prompt", is_flag=True, default=False,
+    help="Print the LLM prompt and exit (default when OPENAI_API_KEY is not set).",
+)
+@click.option(
+    "--prompt-out", default=None,
+    help="Write the Agent-LLM prompt to a file instead of stdout (avoids terminal truncation).",
 )
 def batch(
     file_paths, output, test_file, model, base_url, max_workers,
-    merge, merge_filename, json_mode, runtime_heal, heal_retries, language=None,
+    merge, merge_filename, json_mode, runtime_heal, heal_retries,
+    language=None, response_file=None, emit_prompt=False, prompt_out=None,
 ):
     """Generate blind-spot tests for multiple source files in parallel.
 
-    Uses ThreadPoolExecutor to run the full pipeline (Analyze → Map → Generate)
-    for each source file concurrently.  LLM API calls are I/O-bound, so
-    threads provide real speedup.
-
-    \b
-    Examples:
-      lmtrust batch src/module1.py src/module2.py src/module3.py
-      lmtrust batch src/*.py --merge --max-workers 8
-      lmtrust batch src/*.py --json-mode --runtime-heal
+    Uses IDE/agent LLM by default when OPENAI_API_KEY is not set, or
+    delegates to an OpenAI-compatible API when configured.
     """
     import os
 
     from lmtrust.generate import generate_batch
 
     api_key = os.environ.get("OPENAI_API_KEY", "")
-    if not api_key and not base_url:
-        click.secho(
-            "Error: OPENAI_API_KEY not set. Set it or use --base-url.",
-            fg="red", err=True,
-        )
-        sys.exit(1)
-
     _profile = get_profile(language) if language else get_profile(detect_language(file_paths[0]))
-    provider = OpenAIProvider(
-        model=model, api_key=api_key, base_url=base_url, json_mode=json_mode,
+    provider = _resolve_provider(
+        model=model,
+        api_key=api_key,
+        base_url=base_url,
+        json_mode=json_mode,
+        response_file=response_file,
+        emit_prompt=emit_prompt,
     )
 
     paths = list(file_paths)
@@ -935,6 +1174,9 @@ def batch(
             merge_filename=merge_filename,
             profile=_profile,
         )
+    except AgentPromptReady as exc:
+        _emit_agent_prompt(exc, prompt_out=prompt_out)
+        return
     except Exception as e:
         click.secho(f"Error: {e}", fg="red", err=True)
         sys.exit(1)
@@ -1009,13 +1251,25 @@ def batch(
 @click.option(
     "--language",
     default=None,
-    help="Source language override (python, csharp, rust, cpp).",
+    help="Source language override (python, csharp, rust, cpp, lean).",
 )
 @click.option(
     "--offline", "offline",
     is_flag=True,
     default=False,
     help="Force the LLM-free static heuristic audit (no API key needed).",
+)
+@click.option(
+    "--response", "response_file", default=None,
+    help="Path to IDE/agent LLM response file (or '-' for stdin); bypasses OpenAI API.",
+)
+@click.option(
+    "--emit-prompt", is_flag=True, default=False,
+    help="Print the LLM audit prompt and exit (instead of running offline heuristics).",
+)
+@click.option(
+    "--prompt-out", default=None,
+    help="Write the Agent-LLM prompt to a file instead of stdout (avoids terminal truncation).",
 )
 def audit_cmd(
     target,
@@ -1029,20 +1283,32 @@ def audit_cmd(
     base_url,
     language,
     offline,
+    response_file=None,
+    emit_prompt=False, prompt_out=None,
 ):
     """Perform deep logic defect, inconsistency, and vulnerability audit."""
-    # No credentials is not an error: fall back to the offline static heuristics
-    # so the command is useful on a fresh install instead of exiting 1.
-    offline = offline or not (api_key or base_url)
-    if offline:
-        click.secho(
-            "Note: no LLM credentials — running OFFLINE heuristic audit "
-            "(static AST checks). Pass --api-key/--base-url for the deep LLM audit.",
-            fg="yellow", err=True,
+    if not offline and (emit_prompt or response_file):
+        provider = _resolve_provider(
+            model=model,
+            api_key=api_key,
+            base_url=base_url,
+            response_file=response_file,
+            emit_prompt=emit_prompt,
         )
-        provider = None
     else:
-        provider = OpenAIProvider(model=model, api_key=api_key, base_url=base_url)
+        # No credentials is not an error: fall back to the offline static heuristics
+        # so the command is useful on a fresh install instead of exiting 1.
+        offline = offline or not (api_key or base_url)
+        if offline:
+            click.secho(
+                "Note: no LLM credentials — running OFFLINE heuristic audit "
+                "(static AST checks). Pass --emit-prompt/--response for Agent-LLM "
+                "or --api-key/--base-url for external API audit.",
+                fg="yellow", err=True,
+            )
+            provider = None
+        else:
+            provider = OpenAIProvider(model=model, api_key=api_key, base_url=base_url)
     profile = get_profile(language) if language else None
 
     functions = None
@@ -1053,14 +1319,18 @@ def audit_cmd(
             click.echo(f"No changed functions found in {target} since {against}.")
             return
 
-    results = run_audit(
-        target,
-        provider=provider,
-        functions=functions,
-        profile=profile,
-        severity_filter=severity,
-        offline=offline,
-    )
+    try:
+        results = run_audit(
+            target,
+            provider=provider,
+            functions=functions,
+            profile=profile,
+            severity_filter=severity,
+            offline=offline,
+        )
+    except AgentPromptReady as exc:
+        _emit_agent_prompt(exc, prompt_out=prompt_out)
+        return
 
     fmt = report_format.lower()
     if output:
@@ -1129,7 +1399,19 @@ def audit_cmd(
 @click.option(
     "--language",
     default=None,
-    help="Source language override (python, csharp, rust, cpp).",
+    help="Source language override (python, csharp, rust, cpp, lean).",
+)
+@click.option(
+    "--response", "response_file", default=None,
+    help="Path to IDE/agent LLM response file (or '-' for stdin); bypasses OpenAI API.",
+)
+@click.option(
+    "--emit-prompt", is_flag=True, default=False,
+    help="Print the LLM prompt and exit (default when OPENAI_API_KEY is not set).",
+)
+@click.option(
+    "--prompt-out", default=None,
+    help="Write the Agent-LLM prompt to a file instead of stdout (avoids terminal truncation).",
 )
 def polish_cmd(
     target,
@@ -1141,24 +1423,30 @@ def polish_cmd(
     api_key,
     base_url,
     language,
+    response_file=None,
+    emit_prompt=False, prompt_out=None,
 ):
     """Code polish, contract hardening, and idiomatic refactoring advisor."""
-    if not api_key and not base_url:
-        click.secho(
-            "Error: OPENAI_API_KEY not set. Set it or use --base-url.",
-            fg="red", err=True,
-        )
-        sys.exit(1)
-
-    provider = OpenAIProvider(model=model, api_key=api_key, base_url=base_url)
+    provider = _resolve_provider(
+        model=model,
+        api_key=api_key,
+        base_url=base_url,
+        response_file=response_file,
+        emit_prompt=emit_prompt,
+        session_key=str(Path(target).resolve()),
+    )
     profile = get_profile(language) if language else None
 
-    results = run_polish(
-        target,
-        provider=provider,
-        profile=profile,
-        focus=focus,
-    )
+    try:
+        results = run_polish(
+            target,
+            provider=provider,
+            profile=profile,
+            focus=focus,
+        )
+    except AgentPromptReady as exc:
+        _emit_agent_prompt(exc, prompt_out=prompt_out)
+        return
 
     fmt = "diff" if show_diff else report_format.lower()
     if output:
@@ -1218,7 +1506,19 @@ def polish_cmd(
 @click.option(
     "--language",
     default=None,
-    help="Source language override (python, csharp, rust, cpp).",
+    help="Source language override (python, csharp, rust, cpp, lean).",
+)
+@click.option(
+    "--response", "response_file", default=None,
+    help="Path to IDE/agent LLM response file (or '-' for stdin); bypasses OpenAI API.",
+)
+@click.option(
+    "--emit-prompt", is_flag=True, default=False,
+    help="Print the LLM prompt and exit (default when OPENAI_API_KEY is not set).",
+)
+@click.option(
+    "--prompt-out", default=None,
+    help="Write the Agent-LLM prompt to a file instead of stdout (avoids terminal truncation).",
 )
 def heal_cmd(
     file_path,
@@ -1229,25 +1529,31 @@ def heal_cmd(
     api_key,
     base_url,
     language,
+    response_file=None,
+    emit_prompt=False, prompt_out=None,
 ):
     """Closed-loop self-healing: detect bug -> PoC test -> patch -> verify."""
-    if not api_key and not base_url:
-        click.secho(
-            "Error: OPENAI_API_KEY not set. Set it or use --base-url.",
-            fg="red", err=True,
-        )
-        sys.exit(1)
-
-    provider = OpenAIProvider(model=model, api_key=api_key, base_url=base_url)
+    provider = _resolve_provider(
+        model=model,
+        api_key=api_key,
+        base_url=base_url,
+        response_file=response_file,
+        emit_prompt=emit_prompt,
+        session_key=str(Path(file_path).resolve()),
+    )
     profile = get_profile(language) if language else None
 
-    result = heal_file(
-        file_path,
-        provider=provider,
-        profile=profile,
-        max_retries=max_retries,
-        apply_patch=apply_patch,
-    )
+    try:
+        result = heal_file(
+            file_path,
+            provider=provider,
+            profile=profile,
+            max_retries=max_retries,
+            apply_patch=apply_patch,
+        )
+    except AgentPromptReady as exc:
+        _emit_agent_prompt(exc, prompt_out=prompt_out)
+        return
 
     if result.success:
         click.secho(f"\n{result.summary()}", fg="green", bold=True)
@@ -1318,6 +1624,18 @@ def heal_cmd(
     default=None,
     help="Source language override.",
 )
+@click.option(
+    "--response", "response_file", default=None,
+    help="Path to IDE/agent LLM response file (or '-' for stdin); bypasses OpenAI API.",
+)
+@click.option(
+    "--emit-prompt", is_flag=True, default=False,
+    help="Print the LLM prompt and exit (default when OPENAI_API_KEY is not set).",
+)
+@click.option(
+    "--prompt-out", default=None,
+    help="Write the Agent-LLM prompt to a file instead of stdout (avoids terminal truncation).",
+)
 def review_cmd(
     against,
     repo_dir,
@@ -1328,37 +1646,43 @@ def review_cmd(
     api_key,
     base_url,
     language,
+    response_file=None,
+    emit_prompt=False, prompt_out=None,
 ):
     """Diff-aware PR and commit review for blind spots and logic bugs."""
-    if not api_key and not base_url:
-        click.secho(
-            "Error: OPENAI_API_KEY not set. Set it or use --base-url.",
-            fg="red", err=True,
-        )
-        sys.exit(1)
-
     profile = get_profile(language) if language else None
     changed_files = get_changed_files(ref=against, repo_dir=repo_dir, profile=profile)
     if not changed_files:
         click.secho(f"No changed source files found since {against}.", fg="yellow")
         return
 
-    provider = OpenAIProvider(model=model, api_key=api_key, base_url=base_url)
+    provider = _resolve_provider(
+        model=model,
+        api_key=api_key,
+        base_url=base_url,
+        response_file=response_file,
+        emit_prompt=emit_prompt,
+        session_key=str(Path(repo_dir).resolve()),
+    )
     results = []
 
-    for f_path in changed_files:
-        full_p = Path(repo_dir) / f_path
-        functions = get_changed_functions(str(full_p), ref=against, profile=profile)
-        res = audit_file(
-            full_p,
-            provider=provider,
-            functions=functions,
-            language=profile.language if profile else detect_language(str(full_p)),
-        )
-        if severity:
-            sev = severity.upper()
-            res.findings = [f for f in res.findings if f.severity == sev]
-        results.append(res)
+    try:
+        for f_path in changed_files:
+            full_p = Path(repo_dir) / f_path
+            functions = get_changed_functions(str(full_p), ref=against, profile=profile)
+            res = audit_file(
+                full_p,
+                provider=provider,
+                functions=functions,
+                language=profile.language if profile else detect_language(str(full_p)),
+            )
+            if severity:
+                sev = severity.upper()
+                res.findings = [f for f in res.findings if f.severity == sev]
+            results.append(res)
+    except AgentPromptReady as exc:
+        _emit_agent_prompt(exc, prompt_out=prompt_out)
+        return
 
     fmt = report_format.lower()
     if output:
@@ -1398,6 +1722,12 @@ def review_cmd(
     help="Default bit-width for bit-vector variables (default: 32).",
 )
 @click.option(
+    "--backend", "-B",
+    type=click.Choice(["auto", "smt", "lean"]),
+    default="auto",
+    help="Verification backend: 'smt' (CDCL SMT), 'lean' (Lean 4 Kernel), or 'auto' (detect from specs).",
+)
+@click.option(
     "--trust-specs",
     is_flag=True,
     default=False,
@@ -1405,52 +1735,65 @@ def review_cmd(
     help="Execute the spec files found in the target. Required, because prove "
     "imports them — which is arbitrary code execution.",
 )
-def prove_cmd(target, threads, bits, trust_specs):
-    """Formally verify invariants and code equivalence via CDCL SMT solver."""
-    if not is_smt_available():
-        click.secho(
-            "Error: CDCL SMT solver not found. Set LMTRUST_SMT_PATH to solver directory.",
-            fg="red", err=True,
-        )
-        sys.exit(1)
-
-    engine = SMTVerificationEngine(threads=threads)
-
-    # Never report a proof from a backend whose semantics have not been checked:
-    # a signed-comparison backend turns 0..2**bits-1 into an empty range and
-    # makes every query vacuously UNSAT.
-    failures = self_test(engine)
-    if failures:
-        click.secho(
-            "Error: solver backend failed self-test — refusing to report any proof.",
-            fg="red", err=True,
-        )
-        for failure in failures:
-            click.secho(f"  x {failure}", fg="red", err=True)
-        sys.exit(2)
-
-    click.secho(f"✓ SMT solver active ({threads} threads, {bits}-bit BV default)", fg="green", bold=True)
-    click.secho("✓ Backend self-test passed (bit-vectors are unsigned)", fg="green")
-    click.echo(f"  Target: {target}")
-
+def prove_cmd(target, threads, bits, backend, trust_specs):
+    """Formally verify invariants and code equivalence via CDCL SMT solver or Lean 4 Kernel."""
     p = Path(target)
-    files_to_verify = []
+    is_lean_target = p.is_file() and p.suffix == ".lean"
+
+    if backend == "lean" or (backend == "auto" and is_lean_target):
+        if not is_lean_available():
+            click.secho(
+                "Error: Lean 4 toolchain (`lean`) not found. Set LEAN_BIN or install elan.",
+                fg="red", err=True,
+            )
+            sys.exit(1)
+    else:
+        if not is_smt_available():
+            click.secho(
+                "Error: CDCL SMT solver not found. Set LMTRUST_SMT_PATH to solver directory.",
+                fg="red", err=True,
+            )
+            sys.exit(1)
+
+    python_specs = []
+    lean_specs = []
+
     if p.is_file():
-        files_to_verify.append(p)
+        if p.suffix == ".lean":
+            lean_specs.append(p)
+        else:
+            python_specs.append(p)
     elif p.is_dir():
-        for candidate in sorted(p.glob("**/spec_*.py")):
-            files_to_verify.append(candidate)
-        for candidate in sorted(p.glob("**/verify_*.py")):
-            files_to_verify.append(candidate)
+        if backend in ("auto", "smt"):
+            for candidate in sorted(p.glob("**/spec_*.py")):
+                python_specs.append(candidate)
+            for candidate in sorted(p.glob("**/verify_*.py")):
+                python_specs.append(candidate)
+        if backend in ("auto", "lean"):
+            for candidate in sorted(p.glob("**/spec_*.lean")):
+                lean_specs.append(candidate)
+            for candidate in sorted(p.glob("**/proof_*.lean")):
+                lean_specs.append(candidate)
+            for candidate in sorted(p.glob("**/verify_*.lean")):
+                lean_specs.append(candidate)
+
+    if backend == "lean":
+        python_specs = []
+    elif backend == "smt":
+        lean_specs = []
+
+    files_to_verify = python_specs + lean_specs
 
     if not files_to_verify:
         click.echo("  Formal verification engine ready.")
-        click.secho("  Note: No spec files (spec_*.py or verify_*.py) found for automated verification.", fg="yellow")
+        click.secho(
+            "  Note: No spec files (spec_*.py, verify_*.py, spec_*.lean, proof_*.lean) found for automated verification.",
+            fg="yellow",
+        )
         return
 
-    # Verification works by importing the spec modules, so running this against
-    # a repository you have not reviewed would execute that repository's code.
-    # Safe by default: list what would run and stop.
+    # Verification works by importing Python modules or evaluating Lean scripts, so running this
+    # against a repository you have not reviewed would execute that repository's code.
     if not trust_specs:
         click.secho(
             "Refusing to import spec files: `prove` executes the code it finds.",
@@ -1466,115 +1809,179 @@ def prove_cmd(target, threads, bits, trust_specs):
         )
         sys.exit(1)
 
-    import importlib.util
-    import inspect
-
     total_proven = 0
     total_violations = 0
 
-    for file_p in files_to_verify:
-        click.echo(f"\nVerifying {file_p.name}...")
-        try:
-            spec = importlib.util.spec_from_file_location(f"spec_mod_{file_p.stem}", file_p)
-            if spec is None or spec.loader is None:
-                click.secho(f"  ❌ Could not load spec from {file_p.name}", fg="red")
+    # 1. Lean 4 Verification
+    if lean_specs:
+        if not is_lean_available():
+            click.secho(
+                "Error: Lean 4 toolchain (`lean`) not found. Set LEAN_BIN or install elan.",
+                fg="red", err=True,
+            )
+            sys.exit(1)
+
+        lean_engine = LeanVerificationEngine()
+        lean_failures = self_test_lean(lean_engine)
+        if lean_failures:
+            click.secho(
+                "Error: Lean 4 verification backend failed self-test.",
+                fg="red", err=True,
+            )
+            for failure in lean_failures:
+                click.secho(f"  x {failure}", fg="red", err=True)
+            sys.exit(2)
+
+        click.secho("✓ Lean 4 Kernel active (Interactive Theorem Prover)", fg="green", bold=True)
+        click.secho("✓ Anti-cheat self-test passed (`sorryAx` & unsound axioms rejected)", fg="green")
+        click.echo(f"  Target: {target}")
+
+        for file_p in lean_specs:
+            click.echo(f"\nVerifying {file_p.name} via Lean 4 Kernel...")
+            res_list = lean_engine.verify_file(file_p)
+            if not res_list:
+                click.secho(f"  ℹ️ No theorem declarations found in {file_p.name}", fg="cyan")
+            for res in res_list:
+                if res.is_proven:
+                    click.secho(f"  🛡️ PROVEN (Lean 4 Kernel): {res.theorem_name} — {res.summary()}", fg="green")
+                    total_proven += 1
+                elif res.status == "CHEAT":
+                    click.secho(f"  🚨 CHEAT/UNSOUND: {res.theorem_name} — {res.summary()}", fg="red", bold=True)
+                    total_violations += 1
+                elif res.status == "VIOLATION":
+                    click.secho(f"  🚨 VIOLATION: {res.theorem_name} — {res.summary()}", fg="red", bold=True)
+                    total_violations += 1
+                else:
+                    click.secho(f"  ⚠️ UNKNOWN: {res.theorem_name} — {res.summary()}", fg="yellow")
+                    total_violations += 1
+
+    # 2. Python / SMT Verification
+    if python_specs:
+        if not is_smt_available():
+            click.secho(
+                "Error: CDCL SMT solver not found. Set LMTRUST_SMT_PATH to solver directory.",
+                fg="red", err=True,
+            )
+            sys.exit(1)
+
+        engine = SMTVerificationEngine(threads=threads)
+        failures = self_test(engine)
+        if failures:
+            click.secho(
+                "Error: solver backend failed self-test — refusing to report any proof.",
+                fg="red", err=True,
+            )
+            for failure in failures:
+                click.secho(f"  x {failure}", fg="red", err=True)
+            sys.exit(2)
+
+        click.secho(f"✓ SMT solver active ({threads} threads, {bits}-bit BV default)", fg="green", bold=True)
+        click.secho("✓ Backend self-test passed (bit-vectors are unsigned)", fg="green")
+        if not lean_specs:
+            click.echo(f"  Target: {target}")
+
+        import importlib.util
+        import inspect
+
+        for file_p in python_specs:
+            click.echo(f"\nVerifying {file_p.name}...")
+            try:
+                spec = importlib.util.spec_from_file_location(f"spec_mod_{file_p.stem}", file_p)
+                if spec is None or spec.loader is None:
+                    click.secho(f"  ❌ Could not load spec from {file_p.name}", fg="red")
+                    total_violations += 1
+                    continue
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+            except Exception as exc:
+                click.secho(f"  ❌ Failed to execute {file_p.name}: {exc}", fg="red")
                 total_violations += 1
                 continue
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-        except Exception as exc:
-            click.secho(f"  ❌ Failed to execute {file_p.name}: {exc}", fg="red")
-            total_violations += 1
-            continue
 
-        found_routines = False
+            found_routines = False
 
-        for attr_name in sorted(dir(mod)):
-            if attr_name.startswith("verify_") or attr_name.startswith("prove_"):
-                fn = getattr(mod, attr_name)
-                if callable(fn):
-                    found_routines = True
-                    try:
-                        sig = inspect.signature(fn)
-                        if len(sig.parameters) == 2:
-                            res = fn(engine, bits)
-                        elif len(sig.parameters) == 1:
-                            res = fn(engine)
-                        else:
-                            res = fn()
-
-                        if isinstance(res, SMTResult):
-                            if res.is_unsat:
-                                click.secho(f"  🛡️ PROVEN (UNSAT): {attr_name} — {res.summary()}", fg="green")
-                                total_proven += 1
-                            elif res.is_sat:
-                                click.secho(f"  🚨 VIOLATION (SAT): {attr_name} — {res.summary()}", fg="red", bold=True)
-                                total_violations += 1
+            for attr_name in sorted(dir(mod)):
+                if attr_name.startswith("verify_") or attr_name.startswith("prove_"):
+                    fn = getattr(mod, attr_name)
+                    if callable(fn):
+                        found_routines = True
+                        try:
+                            sig = inspect.signature(fn)
+                            if len(sig.parameters) == 2:
+                                res = fn(engine, bits)
+                            elif len(sig.parameters) == 1:
+                                res = fn(engine)
                             else:
-                                click.secho(f"  ⚠️ UNKNOWN: {attr_name} — {res.summary()}", fg="yellow")
+                                res = fn()
+
+                            if isinstance(res, SMTResult):
+                                if res.is_unsat:
+                                    click.secho(f"  🛡️ PROVEN (UNSAT): {attr_name} — {res.summary()}", fg="green")
+                                    total_proven += 1
+                                elif res.is_sat:
+                                    click.secho(f"  🚨 VIOLATION (SAT): {attr_name} — {res.summary()}", fg="red", bold=True)
+                                    total_violations += 1
+                                else:
+                                    click.secho(f"  ⚠️ UNKNOWN: {attr_name} — {res.summary()}", fg="yellow")
+                                    total_violations += 1
+                            elif res is True:
+                                click.secho(f"  🛡️ PROVEN: {attr_name}", fg="green")
+                                total_proven += 1
+                            else:
+                                click.secho(f"  🚨 VIOLATION: {attr_name}", fg="red", bold=True)
                                 total_violations += 1
-                        elif res is True:
-                            click.secho(f"  🛡️ PROVEN: {attr_name}", fg="green")
-                            total_proven += 1
-                        else:
-                            click.secho(f"  🚨 VIOLATION: {attr_name}", fg="red", bold=True)
+                        except Exception as exc:
+                            click.secho(f"  ❌ Error in {attr_name}: {exc}", fg="red")
                             total_violations += 1
+
+            properties = getattr(mod, "PROPERTIES", None)
+            reference = getattr(mod, "REFERENCE", None)
+            samples = getattr(mod, "SAMPLES", None)
+            if properties and isinstance(properties, (list, tuple)):
+                found_routines = True
+                for prop in properties:
+                    prop_name = prop[0] if isinstance(prop, tuple) else str(prop)
+                    predicate = prop[1] if isinstance(prop, tuple) and len(prop) > 1 else None
+                    if not callable(predicate) or reference is None:
+                        click.secho(
+                            f"  ⚪ PROPERTY: {prop_name} (declared, not evaluated)",
+                            fg="cyan",
+                        )
+                        continue
+                    if not samples:
+                        click.secho(
+                            f"  ⚪ PROPERTY: {prop_name} (declared; no SAMPLES to evaluate)",
+                            fg="cyan",
+                        )
+                        continue
+                    try:
+                        held = all(
+                            bool(predicate(*sample, reference))
+                            if isinstance(sample, (tuple, list))
+                            else bool(predicate(sample, reference))
+                            for sample in samples
+                        )
                     except Exception as exc:
-                        click.secho(f"  ❌ Error in {attr_name}: {exc}", fg="red")
+                        click.secho(f"  ❌ ERROR: {prop_name}: {exc}", fg="red")
+                        total_violations += 1
+                        continue
+                    if held:
+                        click.secho(
+                            f"  🛡️ PROPERTY: {prop_name} "
+                            f"({len(samples)} sample(s) evaluated)",
+                            fg="green",
+                        )
+                        total_proven += 1
+                    else:
+                        click.secho(
+                            f"  🚨 VIOLATION: {prop_name} — predicate returned False",
+                            fg="red",
+                            bold=True,
+                        )
                         total_violations += 1
 
-        properties = getattr(mod, "PROPERTIES", None)
-        reference = getattr(mod, "REFERENCE", None)
-        samples = getattr(mod, "SAMPLES", None)
-        if properties and isinstance(properties, (list, tuple)):
-            found_routines = True
-            for prop in properties:
-                prop_name = prop[0] if isinstance(prop, tuple) else str(prop)
-                predicate = prop[1] if isinstance(prop, tuple) and len(prop) > 1 else None
-                # `if predicate and reference` used to count a property as
-                # proven without ever calling it: a lambda that returns False was
-                # reported as "Contract verified". Nothing is proven until the
-                # predicate has actually been evaluated and held.
-                if not callable(predicate) or reference is None:
-                    click.secho(
-                        f"  ⚪ PROPERTY: {prop_name} (declared, not evaluated)",
-                        fg="cyan",
-                    )
-                    continue
-                if not samples:
-                    click.secho(
-                        f"  ⚪ PROPERTY: {prop_name} (declared; no SAMPLES to evaluate)",
-                        fg="cyan",
-                    )
-                    continue
-                try:
-                    held = all(
-                        bool(predicate(*sample, reference))
-                        if isinstance(sample, (tuple, list))
-                        else bool(predicate(sample, reference))
-                        for sample in samples
-                    )
-                except Exception as exc:
-                    click.secho(f"  ❌ ERROR: {prop_name}: {exc}", fg="red")
-                    total_violations += 1
-                    continue
-                if held:
-                    click.secho(
-                        f"  🛡️ PROPERTY: {prop_name} "
-                        f"({len(samples)} sample(s) evaluated)",
-                        fg="green",
-                    )
-                    total_proven += 1
-                else:
-                    click.secho(
-                        f"  🚨 VIOLATION: {prop_name} — predicate returned False",
-                        fg="red",
-                        bold=True,
-                    )
-                    total_violations += 1
-
-        if not found_routines:
-            click.secho(f"  ℹ️ No verify_* / prove_* functions or PROPERTIES found in {file_p.name}", fg="cyan")
+            if not found_routines:
+                click.secho(f"  ℹ️ No verify_* / prove_* functions or PROPERTIES found in {file_p.name}", fg="cyan")
 
     click.echo("\n══════════════════════════════════════════════════════════════")
     if total_violations > 0:
@@ -1584,6 +1991,111 @@ def prove_cmd(target, threads, bits, trust_specs):
         click.secho(f"Formal Verification Success: {total_proven} property(ies) mathematically proven!", fg="green", bold=True)
     else:
         click.secho("Formal verification engine completed (no actionable properties executed).", fg="cyan")
+
+
+# ── xray (optional performance profile) ─────────────────────────────────────
+
+
+@cli.command(
+    name="xray",
+    context_settings={"ignore_unknown_options": True},
+)
+@click.argument("target", type=click.Path(exists=True))
+@click.argument("program_args", nargs=-1, type=click.UNPROCESSED)
+@click.option(
+    "--mode", "-m",
+    type=click.Choice(["sample", "auto", "exact"], case_sensitive=False),
+    default="sample",
+    show_default=True,
+    help="Profiler mode: sampler (≈1.1×), adaptive counters (≈1.2×), exact (≈10×).",
+)
+@click.option("--memory", is_flag=True, default=False,
+              help="Attribute Python memory allocations per line (slower).")
+@click.option("--output", "-o", default="reports/xray/xray_report", show_default=True,
+              help="Base path for the HTML/JSON artifacts (extension is replaced).")
+@click.option("--root", default=None,
+              help="Project root xray treats as target code (default: script directory).")
+@click.option("--baseline", default=None, type=click.Path(exists=True, dir_okay=False),
+              help="Previous xray JSON report; highlights regressions.")
+@click.option("--interval", "interval_ms", default=None, type=float,
+              help="Sampler period in ms (default: 2 ms for Python, 1 ms C/C++).")
+@click.option("--timeout", default=600, type=int,
+              help="Wall-clock limit for the child process, seconds (default: 600).")
+@click.option("--no-coverage", is_flag=True, default=False,
+              help="C/C++ only: skip the gcov coverage pass.")
+@click.option("--binary", default=None, type=click.Path(exists=True, dir_okay=False),
+              help="C/C++ only: profile a prebuilt executable (built with -g).")
+@click.option("--src", "sources", multiple=True, type=click.Path(exists=True),
+              help="C/C++ only: additional source file (repeatable).")
+@click.option("--cxxflags", default=None, help="C/C++ compiler flags (default: -O2 -g).")
+@click.option("--cov-flags", default=None, help="C/C++ flags for the coverage build.")
+@click.option("--keep-build", is_flag=True, default=False,
+              help="C/C++ only: keep the temporary build directory.")
+@click.option("--alloc-sample", default=None, type=int,
+              help="C/C++ only: sample malloc every N bytes (default: 131072).")
+@click.option("--mem-frames", default=None, type=int,
+              help="Python only: tracemalloc stack depth (default: 1).")
+@click.option("--json", "as_json", is_flag=True, default=False,
+              help="Print the compact result as JSON instead of a summary.")
+def xray_cmd(
+    target, program_args, mode, memory, output, root, baseline, interval_ms,
+    timeout, no_coverage, binary, sources, cxxflags, cov_flags, keep_build,
+    alloc_sample, mem_frames, as_json,
+):
+    """Profile a Python/C/C++ program with the optional xray engine.
+
+    xray is not part of the normal LMTrust pipeline and is never started
+    implicitly by this command family.  Run it directly when performance is
+    the question; ``lmtrust run --xray`` adds it to a full pipeline and
+    ``lmtrust run --full`` runs it only when the target is runnable and the
+    analysis contains performance blind spots.
+
+    Options must come before TARGET.  Arguments for the profiled program go
+    after ``--``:
+
+        lmtrust xray app.py -- --config prod.json
+
+    Python targets require Python 3.12+; the bridge finds a compatible
+    interpreter (``LMTRUST_XRAY_PYTHON`` overrides it).  C/C++ targets need
+    g++/clang++/cl and, on Linux, gcov/addr2line for coverage.
+    """
+    import json as json_module
+
+    from lmtrust.xray import XrayUnavailable, availability, format_summary, run_xray
+
+    target_path = Path(target)
+    try:
+        result = run_xray(
+            target_path,
+            args=list(program_args),
+            mode=mode,
+            memory=memory,
+            output=output,
+            root=root,
+            baseline=baseline,
+            interval_ms=interval_ms,
+            timeout=timeout,
+            binary=binary,
+            sources=list(sources),
+            cxxflags=cxxflags,
+            cov_flags=cov_flags,
+            coverage=not no_coverage,
+            keep_build=keep_build,
+            alloc_sample=alloc_sample,
+            mem_frames=mem_frames,
+        )
+    except XrayUnavailable as exc:
+        check = availability(target_path)
+        click.secho(f"xray unavailable: {check.reason or exc}", fg="yellow", err=True)
+        raise SystemExit(2) from None
+
+    if as_json:
+        click.echo(json_module.dumps(result.to_report_dict(), indent=2, ensure_ascii=False))
+    else:
+        click.echo(format_summary(result))
+
+    if not result.ok:
+        raise SystemExit(1)
 
 
 # ── measure ──────────────────────────────────────────────────────────────────

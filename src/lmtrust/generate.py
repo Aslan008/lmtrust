@@ -311,11 +311,16 @@ def _extract_markers(code: str) -> list[tuple[str, str]]:
     """Extract (layer, direction) pairs from @pytest.mark.lmtrust markers."""
     markers: list[tuple[str, str]] = []
     pattern = re.compile(
-        r'lmtrust\s*\(\s*layer\s*=\s*["\']([^"\']+)["\']'
-        r'\s*,\s*direction\s*=\s*["\']([^"\']+)["\']'
+        r'lmtrust\s*\(\s*'
+        r'(?:layer\s*=\s*["\'](?P<l1>[^"\']+)["\']\s*,\s*direction\s*=\s*["\'](?P<d1>[^"\']+)["\']|'
+        r'direction\s*=\s*["\'](?P<d2>[^"\']+)["\']\s*,\s*layer\s*=\s*["\'](?P<l2>[^"\']+)["\'])'
+        r'\s*\)',
+        re.DOTALL,
     )
     for match in pattern.finditer(code):
-        markers.append((match.group(1), match.group(2)))
+        layer = match.group("l1") or match.group("l2")
+        direction = match.group("d1") or match.group("d2")
+        markers.append((layer, direction))
     return markers
 
 
@@ -1083,6 +1088,10 @@ def generate_batch(
         for future in concurrent.futures.as_completed(futures):
             src_str, outcome = future.result()
             if isinstance(outcome, Exception):
+                from lmtrust.analyze import AgentPromptReady
+
+                if isinstance(outcome, AgentPromptReady):
+                    raise outcome
                 batch.errors[src_str] = outcome
             else:
                 batch.results[src_str] = outcome

@@ -205,8 +205,8 @@ class TestCliAnalyzeAndMap:
         monkeypatch.delenv("OPENAI_API_KEY", raising=False)
 
         result = runner.invoke(cli, ["analyze", str(src)])
-        assert result.exit_code == 1
-        assert "OPENAI_API_KEY not set" in result.output
+        assert result.exit_code == 0
+        assert "Agent-LLM Mode" in result.output
 
     @pytest.mark.lmtrust(layer="L1", direction="D7")
     def test_analyze_with_mocked_provider(self, tmp_path, monkeypatch):

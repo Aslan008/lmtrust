@@ -111,13 +111,15 @@ class TestCliStructure:
 class TestRunCommand:
     """Tests for the end-to-end `run` command."""
 
-    def test_run_without_api_key_exits_1(self, tmp_path):
+    def test_run_without_api_key_uses_agent_llm_mode(self, tmp_path):
         src = _write_source(tmp_path)
         runner = CliRunner()
         with patch.dict("os.environ", {}, clear=True):
             result = runner.invoke(cli, ["run", str(src)])
-        assert result.exit_code == 1
-        assert "OPENAI_API_KEY" in result.output
+        assert result.exit_code == 0
+        assert "Agent-LLM Mode" in result.output
+        assert "[SYSTEM PROMPT]" in result.output
+        assert "[USER PROMPT]" in result.output
 
     def test_run_with_base_url_no_key(self, tmp_path):
         """--base-url should allow running without OPENAI_API_KEY."""

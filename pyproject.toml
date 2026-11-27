@@ -71,6 +71,12 @@ lmtrust = "lmtrust.cli:cli"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+# The xray profiler is vendored as source so the bridge can run it in a
+# separate interpreter.  Python files are picked up automatically; the C
+# helpers are build inputs for C/C++ targets and must travel in the wheel.
+"lmtrust.xray._vendor" = ["*.c", "*.md"]
+
 [tool.pytest.ini_options]
 markers = [
     "lmtrust(layer, direction): LMTrust coverage marker — marks a test with its Layer and Direction",
@@ -89,6 +95,9 @@ tests_dir = "tests/"
 [tool.ruff]
 line-length = 100
 target-version = "py310"
+# Vendored third-party source (xray prototype): kept byte-for-byte so its
+# measurements stay reproducible; not linted as LMTrust code.
+extend-exclude = ["src/lmtrust/xray/_vendor"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "RUF"]
@@ -114,6 +123,7 @@ ignore = [
 [tool.mypy]
 python_version = "3.10"
 files = ["src/lmtrust"]
+exclude = ["src/lmtrust/xray/_vendor"]
 ignore_missing_imports = true
 no_implicit_optional = true
 warn_redundant_casts = true
@@ -122,6 +132,8 @@ warn_unused_ignores = true
 # ─── Coverage ─────────────────────────────────────────────────────────────────
 [tool.coverage.run]
 source = ["lmtrust"]
+# xray is executed in a child interpreter, never imported by the test suite.
+omit = ["*/lmtrust/xray/_vendor/*"]
 
 [tool.coverage.report]
 fail_under = 85

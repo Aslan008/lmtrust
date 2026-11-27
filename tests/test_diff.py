@@ -211,6 +211,22 @@ class TestContract:
         assert "beta" in result
         assert "MyClass.method" in result
 
+    def test_committed_new_file_diff_returns_all_functions(self, git_repo):
+        """Committed new file diff against parent commit triggers _is_new_file_diff."""
+        new_file = git_repo / "src" / "staged_module.py"
+        new_file.write_text(textwrap.dedent("""\
+            def staged_one():
+                return 10
+            def staged_two():
+                return 20
+        """), encoding="utf-8")
+        subprocess.run(["git", "add", "."], cwd=str(git_repo), capture_output=True, check=True)
+        subprocess.run(["git", "commit", "-m", "add staged_module"], cwd=str(git_repo), capture_output=True, check=True)
+
+        result = get_changed_functions(new_file, ref="HEAD~1", repo_dir=git_repo)
+        assert isinstance(result, list)
+        assert result == ["staged_one", "staged_two"]
+
     def test_get_changed_files_detects_py_files(self, git_repo):
         """get_changed_files returns only .py files."""
         # Add a new Python file and a text file
@@ -308,6 +324,34 @@ class TestAdversarial:
         assert 12 in lines
         assert 13 in lines
         assert 14 in lines
+
+    def test_hunk_parser_handles_deletion_hunk(self):
+        """Hunk with +N,0 maps to line N."""
+        diff = "@@ -25,5 +20,0 @@\n-line\n"
+        lines = _parse_hunk_new_lines(diff)
+        assert lines == [20]
+
+    def test_hunk_parser_handles_start_deletion(self):
+        """Deletion at line 0 maps to line 1."""
+        diff = "@@ -1,5 +0,0 @@\n-line\n"
+        lines = _parse_hunk_new_lines(diff)
+        assert lines == [1]
+
+    def test_get_changed_functions_returns_empty_list_on_unmatched_diff(self, git_repo):
+        """When diff has no hunk lines, return empty list []."""
+        module = git_repo / "src" / "module.py"
+        # Monkeypatch git diff output to have header without valid hunks
+        import lmtrust.diff as diff_mod
+        orig = diff_mod._run_git
+        try:
+            class DummyResult:
+                stdout = "diff --git a/src/module.py b/src/module.py\nindex 1234..5678 100644\n"
+            diff_mod._run_git = lambda *a, **k: DummyResult()
+            res = get_changed_functions(module, ref="HEAD", repo_dir=git_repo)
+            assert res == []
+            assert isinstance(res, list)
+        finally:
+            diff_mod._run_git = orig
 
     def test_is_new_file_diff_detects_new_file(self):
         """Diff with 'new file mode' is detected as new file."""

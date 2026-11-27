@@ -30,6 +30,7 @@ def generate_report(
     verify_result: VerifyResult | None = None,
     scaffold_info: ScaffoldInfo | None = None,
     fmt: str = "markdown",
+    xray_report: dict | None = None,
 ) -> str:
     """Generate a report combining all available data.
 
@@ -38,7 +39,11 @@ def generate_report(
         coverage: Coverage matrix (optional).
         verify_result: mutmut verification result (optional).
         scaffold_info: Scaffold metadata (optional).
-        fmt: "markdown" or "json".
+        fmt: "markdown", "json" or "html".
+        xray_report: Optional compact xray profile section (see
+            :meth:`lmtrust.xray.XrayResult.to_report_dict`).  xray is an
+            add-on: when it was not requested this stays ``None`` and the
+            report is identical to the pre-xray output.
 
     Returns:
         Report as a string.
@@ -51,10 +56,16 @@ def generate_report(
             f'Unsupported format: {fmt!r}. Use "markdown", "json", or "html".'
         )
     if fmt == "json":
-        return _generate_json(module, coverage, verify_result, scaffold_info)
+        return _generate_json(
+            module, coverage, verify_result, scaffold_info, xray_report
+        )
     if fmt == "html":
-        return _generate_html(module, coverage, verify_result, scaffold_info)
-    return _generate_markdown(module, coverage, verify_result, scaffold_info)
+        return _generate_html(
+            module, coverage, verify_result, scaffold_info, xray_report
+        )
+    return _generate_markdown(
+        module, coverage, verify_result, scaffold_info, xray_report
+    )
 
 
 def _generate_markdown(
@@ -62,6 +73,7 @@ def _generate_markdown(
     coverage: CoverageMatrix | None,
     verify_result: VerifyResult | None,
     scaffold_info: ScaffoldInfo | None,
+    xray_report: dict | None = None,
 ) -> str:
     lines = [f"# LMTrust Report for `{module}`", ""]
 
@@ -90,7 +102,59 @@ def _generate_markdown(
         )
         lines.append(f"- Rating: {verify_result.rating_label}")
 
+    if xray_report:
+        mode = xray_report.get("mode", "?")
+        status = xray_report.get("status", "?")
+        wall = float(xray_report.get("wall_s", 0.0) or 0.0)
+        cpu = float(xray_report.get("cpu_s", 0.0) or 0.0)
+        wait = float(xray_report.get("wait_s", 0.0) or 0.0)
+        lines.append(
+            f"- xray profile: `{mode}` ({status}); wall {wall:.2f} s, "
+            f"CPU {cpu:.2f} s, waiting {wait:.2f} s"
+        )
+        verdicts = xray_report.get("verdicts") or {}
+        if verdicts:
+            lines.append(
+                "- Lines: "
+                + ", ".join(
+                    f"{verdicts.get(key, 0)} {label}"
+                    for key, label in (
+                        ("ok", "ok"),
+                        ("warn", "warn"),
+                        ("bad", "bad"),
+                        ("unrun", "not executed"),
+                    )
+                )
+            )
+        artifacts = xray_report.get("artifacts") or {}
+        links = [path for path in (artifacts.get("html"), artifacts.get("json")) if path]
+        if links:
+            lines.append("- xray artifacts: " + " | ".join(f"`{link}`" for link in links))
+        if xray_report.get("error"):
+            lines.append(f"- xray error: {xray_report['error']}")
+
     lines.append("")
+
+    # ── Performance profile ──────────────────────────────────────────────────
+    if xray_report and xray_report.get("hotspots"):
+        lines.append("## Performance profile (xray)")
+        lines.append("")
+        lines.append("| Verdict | Location | Share | CPU | Wait | Code |")
+        lines.append("|---|---|---|---|---|---|")
+        for hotspot in xray_report["hotspots"]:
+            verdict = str(hotspot.get("verdict", "")).upper()
+            location = f"`{hotspot.get('file', '')}:{hotspot.get('line', '')}`"
+            share = float(hotspot.get("share", 0.0) or 0.0) * 100
+            cpu_ms = float(hotspot.get("cpu_ms", 0.0) or 0.0)
+            wait_ms = float(hotspot.get("wait_ms", 0.0) or 0.0)
+            code = str(hotspot.get("text", "")).replace("|", "\\|").strip()
+            if len(code) > 80:
+                code = code[:77] + "..."
+            lines.append(
+                f"| {verdict} | {location} | {share:.1f}% | "
+                f"{cpu_ms:.1f} ms | {wait_ms:.1f} ms | `{code}` |"
+            )
+        lines.append("")
 
     # ── Coverage Matrix ──────────────────────────────────────────────────────
     if coverage:
@@ -143,6 +207,7 @@ def _generate_json(
     coverage: CoverageMatrix | None,
     verify_result: VerifyResult | None,
     scaffold_info: ScaffoldInfo | None,
+    xray_report: dict | None = None,
 ) -> str:
     data: dict = {"module": module}
 
@@ -160,6 +225,9 @@ def _generate_json(
     if verify_result:
         data["verify"] = verify_result.to_dict()
 
+    if xray_report:
+        data["xray"] = xray_report
+
     return json.dumps(data, indent=2, ensure_ascii=False, default=str)
 
 
@@ -168,13 +236,16 @@ def _generate_html(
     coverage: CoverageMatrix | None,
     verify_result: VerifyResult | None,
     scaffold_info: ScaffoldInfo | None,
+    xray_report: dict | None = None,
 ) -> str:
     """Generate an HTML report with basic styling.
 
     Wraps the markdown content in a styled HTML template with syntax-friendly
     monospace tables and color-coded coverage status.
     """
-    md = _generate_markdown(module, coverage, verify_result, scaffold_info)
+    md = _generate_markdown(
+        module, coverage, verify_result, scaffold_info, xray_report
+    )
 
     # Escape HTML special characters in the markdown body (but keep our HTML structure)
     import html as html_module
@@ -304,6 +375,7 @@ def write_report(
     verify_result: VerifyResult | None = None,
     scaffold_info: ScaffoldInfo | None = None,
     fmt: str = "markdown",
+    xray_report: dict | None = None,
 ) -> Path:
     """Generate a report and write it to a file. Returns the path.
 
@@ -311,7 +383,8 @@ def write_report(
         ValueError: when *fmt* is not "markdown", "json" or "html".
     """
     content = generate_report(
-        module, coverage, verify_result, scaffold_info, fmt
+        module, coverage, verify_result, scaffold_info, fmt,
+        xray_report=xray_report,
     )
     path = Path(output_path)
     path.parent.mkdir(parents=True, exist_ok=True)

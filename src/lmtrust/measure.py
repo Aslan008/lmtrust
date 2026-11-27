@@ -22,6 +22,7 @@ lmtrust[measure]``), mutation with ``mutmut`` via :mod:`lmtrust.verify`.
 from __future__ import annotations
 
 import ast
+import fnmatch
 import json
 import os
 import subprocess
@@ -489,6 +490,63 @@ class GateResult:
         return "\n".join(lines)
 
 
+def _load_coverage_omit(start_dir: Path) -> list[str]:
+    """Read ``[tool.coverage.run] omit`` patterns from the nearest pyproject.toml."""
+    current = start_dir.resolve()
+    if current.is_file():
+        current = current.parent
+    pyproject: Path | None = None
+    for parent in (current, *current.parents):
+        candidate = parent / "pyproject.toml"
+        if candidate.is_file():
+            pyproject = candidate
+            break
+    if pyproject is None:
+        return []
+    try:
+        raw = pyproject.read_bytes()
+    except OSError:
+        return []
+
+    data: dict | None = None
+    try:
+        import tomllib  # Python 3.11+
+
+        data = tomllib.loads(raw.decode("utf-8"))
+    except ModuleNotFoundError:
+        try:
+            import tomli
+
+            data = tomli.loads(raw.decode("utf-8"))
+        except ModuleNotFoundError:
+            return []
+    except (OSError, UnicodeDecodeError, ValueError):
+        return []
+
+    if not isinstance(data, dict):
+        return []
+    omit = data.get("tool", {}).get("coverage", {}).get("run", {}).get("omit", [])
+    if isinstance(omit, str):
+        return [omit]
+    if isinstance(omit, list):
+        return [str(p) for p in omit if isinstance(p, str)]
+    return []
+
+
+def _is_omitted(file_path: Path, patterns: list[str]) -> bool:
+    """Return True if *file_path* matches any ``coverage.py`` omit glob pattern."""
+    if not patterns:
+        return False
+    posix = file_path.as_posix()
+    for pat in patterns:
+        norm_pat = pat.replace("\\", "/")
+        if fnmatch.fnmatch(posix, norm_pat):
+            return True
+        if norm_pat.startswith("*/") and fnmatch.fnmatch(posix, norm_pat[2:]):
+            return True
+    return False
+
+
 def run_gate(
     root: str | Path,
     test_paths: list[str | Path] | None = None,
@@ -514,11 +572,15 @@ def run_gate(
         result.violations.append(GateViolation(str(root_path), "exists", 0.0, 1.0))
         return result
 
-    files = (
-        [root_path]
-        if root_path.is_file()
-        else sorted(p for p in root_path.rglob("*.py") if "__pycache__" not in p.parts)
-    )
+    if root_path.is_file():
+        files = [root_path]
+    else:
+        omit_patterns = _load_coverage_omit(root_path)
+        files = sorted(
+            p
+            for p in root_path.rglob("*.py")
+            if "__pycache__" not in p.parts and not _is_omitted(p, omit_patterns)
+        )
     result.files = len(files)
 
     coverage_map: dict[str, CoverageResult] = {}
@@ -708,10 +770,15 @@ def expand_sources(source_path: str | Path) -> list[Path]:
     path = Path(source_path)
     if not path.is_dir():
         return [path]
+    if not path.is_dir():
+        return [path]
+    omit_patterns = _load_coverage_omit(path)
     return sorted(
         f
         for f in path.rglob("*.py")
-        if "__pycache__" not in f.parts and not f.name.startswith(".")
+        if "__pycache__" not in f.parts
+        and not f.name.startswith(".")
+        and not _is_omitted(f, omit_patterns)
     )
 
 

@@ -1,6 +1,7 @@
 # LMTrust cache
 .lmtrust_cache/
 .lmtrust_demo_cache/
+.argent/
 
 # Python
 __pycache__/

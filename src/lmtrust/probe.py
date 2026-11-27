@@ -89,7 +89,7 @@ _ENVIRONMENT_TYPES = frozenset(
 )
 
 _RUNNER = r'''
-import importlib.util, json, pathlib, sys, typing
+import asyncio, importlib.util, inspect, json, pathlib, sys, typing
 
 module_path, cases_json = sys.argv[1], sys.argv[2]
 calls = json.loads(cases_json)
@@ -160,6 +160,8 @@ for call in calls:
     fn = namespace.get(name)
     try:
         value = eval(call, namespace)
+        if inspect.iscoroutine(value):
+            value = asyncio.run(value)
     except (SystemExit, KeyboardInterrupt):
         # Exiting is control flow, not a defect: probing a Click command with no
         # arguments legitimately raises SystemExit(2).
@@ -278,20 +280,47 @@ def _annotation_name(node: ast.expr | None) -> str | None:
     return text.replace("typing.", "").replace(" ", "")
 
 
+def _split_top_level(text: str, delimiter: str) -> list[str]:
+    """Split text by delimiter only at bracket depth 0."""
+    parts = []
+    current = []
+    depth = 0
+    for char in text:
+        if char == "[":
+            depth += 1
+            current.append(char)
+        elif char == "]":
+            depth = max(0, depth - 1)
+            current.append(char)
+        elif char == delimiter and depth == 0:
+            part = "".join(current).strip()
+            if part:
+                parts.append(part)
+            current = []
+        else:
+            current.append(char)
+    last = "".join(current).strip()
+    if last:
+        parts.append(last)
+    return parts
+
+
 def _union_members(annotation: str) -> list[str] | None:
-    """Split ``Optional[X]``, ``Union[X, Y]`` or ``X | Y`` into member names."""
+    """Split ``Optional[X]``, ``Union[X, Y]`` or ``X | Y`` into member names.
+
+    Bracket-aware: respects nested brackets so `Union[dict[str, int], list[str]]`
+    is not split inside the type arguments.
+    """
     text = annotation
     if text.startswith("Optional[") and text.endswith("]"):
-        # `Optional[X]` means `X | None`; without the None member a function that
-        # correctly returns None on an edge input is reported as a contract break.
         inner = text[len("Optional[") : -1]
-        return [part for part in inner.split(",") if part] + ["None"]
+        return _split_top_level(inner, ",") + ["None"]
     for wrapper in ("Union[",):
         if text.startswith(wrapper) and text.endswith("]"):
             inner = text[len(wrapper) : -1]
-            return [part for part in inner.split(",") if part]
+            return _split_top_level(inner, ",")
     if "|" in text:
-        return [part for part in text.split("|") if part]
+        return _split_top_level(text, "|")
     return None
 
 
@@ -411,16 +440,16 @@ def declared_raises(docstring: str | None) -> set[str]:
     return names
 
 
-def _public_functions(tree: ast.Module) -> list[ast.FunctionDef]:
+def _public_functions(tree: ast.Module) -> list[ast.FunctionDef | ast.AsyncFunctionDef]:
     return [
         node
         for node in tree.body
-        if isinstance(node, ast.FunctionDef) and not node.name.startswith("_")
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and not node.name.startswith("_")
     ]
 
 
 def _param_specs(
-    fn: ast.FunctionDef,
+    fn: ast.FunctionDef | ast.AsyncFunctionDef,
 ) -> list[tuple[str, ast.expr | None, ast.expr | None, bool]]:
     """``(name, annotation, default, keyword_only)`` for every callable parameter.
 
@@ -442,7 +471,7 @@ def _param_specs(
     return specs
 
 
-def build_cases(fn: ast.FunctionDef, max_cases: int = 6) -> list[str]:
+def build_cases(fn: ast.FunctionDef | ast.AsyncFunctionDef, max_cases: int = 6) -> list[str]:
     """Call expressions for one function: vary one argument at a time.
 
     Unannotated parameters fall back to a generic pool, so functions in ordinary
@@ -513,7 +542,7 @@ def probe_module(
         report.error = f"cannot parse: {exc.msg}"
         return report
 
-    planned: list[tuple[ast.FunctionDef, list[str], set[str], bool]] = []
+    planned: list[tuple[ast.FunctionDef | ast.AsyncFunctionDef, list[str], set[str], bool]] = []
     for fn in _public_functions(tree):
         cases = build_cases(fn, max_cases=max_cases)
         if not cases:

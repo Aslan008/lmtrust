@@ -74,11 +74,12 @@ def stub_provider(monkeypatch):
         ["review"],
     ],
 )
-def test_llm_commands_refuse_without_credentials(runner, src, no_credentials, argv):
+def test_llm_commands_default_to_agent_mode_without_credentials(runner, src, no_credentials, argv):
     args = [str(src) if item == "FILE" else item for item in argv]
     result = runner.invoke(cli, args)
-    assert result.exit_code == 1
-    assert "OPENAI_API_KEY not set" in result.output
+    assert result.exit_code == 0
+    if argv[0] != "review":
+        assert "Agent-LLM Mode" in result.output or "No changed" in result.output
 
 
 # ═══════════════════════════════════════════════════════════════════════════

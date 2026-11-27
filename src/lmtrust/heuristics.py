@@ -294,10 +294,13 @@ class _HeuristicVisitor(ast.NodeVisitor):
         for op, comparator in zip(node.ops, node.comparators, strict=True):
             if not isinstance(op, (ast.Eq, ast.NotEq)):
                 continue
-            literal = isinstance(comparator, ast.Constant) and (
+            rhs_literal = isinstance(comparator, ast.Constant) and (
                 comparator.value is None or isinstance(comparator.value, bool)
             )
-            if not literal:
+            lhs_literal = isinstance(node.left, ast.Constant) and (
+                node.left.value is None or isinstance(node.left.value, bool)
+            )
+            if not (rhs_literal or lhs_literal):
                 continue
             self._add(
                 DiagnosticKind.INCONSISTENCY,

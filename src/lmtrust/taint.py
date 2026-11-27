@@ -138,6 +138,8 @@ class _TaintAnalyser:
         self._scopes: list[str] = ["<module>"]
         # callee name -> positional parameter indices that reach a sink inside it
         self._tainted_param_indices: dict[str, set[int]] = {}
+        # callee name -> parameter names that reach a sink inside it
+        self._tainted_param_names: dict[str, set[str]] = {}
 
     # ── reporting ────────────────────────────────────────────────────────
     @property
@@ -248,40 +250,77 @@ class _TaintAnalyser:
         """Report a tainted value passed into a function that forwards it to a sink."""
         callee = _dotted(call.func)
         indices = self._tainted_param_indices.get(callee)
-        if not indices or callee == self._fn:
+        names = self._tainted_param_names.get(callee, set())
+        if (not indices and not names) or callee == self._fn:
             return
-        for index in sorted(indices):
-            if index >= len(call.args):
-                continue
-            argument = call.args[index]
-            if not self._expr_tainted(argument, tainted):
-                continue
-            key = (call.lineno, f"{callee}->sink")
-            if key in self._reported:
-                return
-            self._reported.add(key)
-            self.findings.append(
-                DiagnosticFinding(
-                    kind=DiagnosticKind.VULNERABILITY,
-                    title=f"Untrusted input reaches a sink through '{callee}()'",
-                    function=self._fn,
-                    line=call.lineno,
-                    description=(
-                        f"External input is passed to {callee}() at argument {index + 1}, "
-                        f"and {callee}() forwards that parameter into a dangerous sink. "
-                        f"The flow crosses a function boundary, so a same-line pattern "
-                        f"scan cannot see it."
-                    ),
-                    poc_scenario=(
-                        f"{callee}({ast.unparse(argument)}) with attacker-controlled input"
-                    ),
-                    suggested_layer="L6",
-                    suggested_direction="D8",
-                    severity="HIGH",
-                    suggested_action="patch",
+
+        # Check positional arguments
+        if indices:
+            for index in sorted(indices):
+                if index >= len(call.args):
+                    continue
+                argument = call.args[index]
+                if not self._expr_tainted(argument, tainted):
+                    continue
+                key = (call.lineno, f"{callee}->sink")
+                if key in self._reported:
+                    return
+                self._reported.add(key)
+                self.findings.append(
+                    DiagnosticFinding(
+                        kind=DiagnosticKind.VULNERABILITY,
+                        title=f"Untrusted input reaches a sink through '{callee}()'",
+                        function=self._fn,
+                        line=call.lineno,
+                        description=(
+                            f"External input is passed to {callee}() at argument {index + 1}, "
+                            f"and {callee}() forwards that parameter into a dangerous sink. "
+                            f"The flow crosses a function boundary, so a same-line pattern "
+                            f"scan cannot see it."
+                        ),
+                        poc_scenario=(
+                            f"{callee}({ast.unparse(argument)}) with attacker-controlled input"
+                        ),
+                        suggested_layer="L6",
+                        suggested_direction="D8",
+                        severity="HIGH",
+                        suggested_action="patch",
+                    )
                 )
-            )
-            return
+                return
+
+        # Check keyword arguments
+        if names:
+            for kw in call.keywords:
+                if kw.arg and kw.arg in names:
+                    if not self._expr_tainted(kw.value, tainted):
+                        continue
+                    key = (call.lineno, f"{callee}->sink")
+                    if key in self._reported:
+                        return
+                    self._reported.add(key)
+                    self.findings.append(
+                        DiagnosticFinding(
+                            kind=DiagnosticKind.VULNERABILITY,
+                            title=f"Untrusted input reaches a sink through '{callee}()'",
+                            function=self._fn,
+                            line=call.lineno,
+                            description=(
+                                f"External input is passed to {callee}({kw.arg}=...), "
+                                f"and {callee}() forwards that parameter into a dangerous sink. "
+                                f"The flow crosses a function boundary, so a same-line pattern "
+                                f"scan cannot see it."
+                            ),
+                            poc_scenario=(
+                                f"{callee}({kw.arg}={ast.unparse(kw.value)}) with attacker-controlled input"
+                            ),
+                            suggested_layer="L6",
+                            suggested_direction="D8",
+                            severity="HIGH",
+                            suggested_action="patch",
+                        )
+                    )
+                    return
 
     # ── statement walking ────────────────────────────────────────────────
     def _walk_body(self, body: list[ast.stmt], tainted: set[str]) -> set[str]:
@@ -312,42 +351,52 @@ class _TaintAnalyser:
                 self._inspect_expression(stmt.value, tainted)
         elif isinstance(stmt, (ast.If, ast.While)):
             self._inspect_expression(stmt.test, tainted)
-            self._walk_body(stmt.body, set(tainted))
-            self._walk_body(stmt.orelse, set(tainted))
+            body_tainted = self._walk_body(stmt.body, set(tainted))
+            else_tainted = self._walk_body(stmt.orelse, set(tainted))
+            tainted.update(body_tainted)
+            tainted.update(else_tainted)
         elif isinstance(stmt, (ast.For, ast.AsyncFor)):
             self._inspect_expression(stmt.iter, tainted)
             loop_tainted = set(tainted)
             if self._expr_tainted(stmt.iter, tainted):
                 self._bind(stmt.target, True, loop_tainted)
-            self._walk_body(stmt.body, loop_tainted)
-            self._walk_body(stmt.orelse, set(tainted))
+            body_tainted = self._walk_body(stmt.body, loop_tainted)
+            else_tainted = self._walk_body(stmt.orelse, set(tainted))
+            tainted.update(body_tainted)
+            tainted.update(else_tainted)
         elif isinstance(stmt, (ast.With, ast.AsyncWith)):
             for item in stmt.items:
                 self._inspect_expression(item.context_expr, tainted)
-            self._walk_body(stmt.body, set(tainted))
+            body_tainted = self._walk_body(stmt.body, set(tainted))
+            tainted.update(body_tainted)
         elif isinstance(stmt, ast.Try):
-            self._walk_body(stmt.body, set(tainted))
+            body_tainted = self._walk_body(stmt.body, set(tainted))
+            tainted.update(body_tainted)
             for handler in stmt.handlers:
-                self._walk_body(handler.body, set(tainted))
-            self._walk_body(stmt.orelse, set(tainted))
-            self._walk_body(stmt.finalbody, set(tainted))
+                h_tainted = self._walk_body(handler.body, set(tainted))
+                tainted.update(h_tainted)
+            else_tainted = self._walk_body(stmt.orelse, set(tainted))
+            tainted.update(else_tainted)
+            final_tainted = self._walk_body(stmt.finalbody, set(tainted))
+            tainted.update(final_tainted)
         else:
             for child in ast.iter_child_nodes(stmt):
                 if isinstance(child, ast.expr):
                     self._inspect_expression(child, tainted)
 
     # ── function / module driving ────────────────────────────────────────
-    def _param_flow(self, func: ast.FunctionDef | ast.AsyncFunctionDef) -> set[int]:
-        """Return the positional parameter indices of *func* that reach a sink.
+    def _param_flow(self, func: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[set[int], set[str]]:
+        """Return positional parameter indices and parameter names of *func* that reach a sink.
 
         This is the one level of interprocedural summary: run the intra-function
         analysis with every parameter treated as tainted, and see whether any
         sink fires. If it does, any caller passing attacker data into those
         positions is a real flow.
         """
-        params = [arg.arg for arg in func.args.args]
+        all_args = list(func.args.posonlyargs) + list(func.args.args)
+        params = [arg.arg for arg in all_args]
         if not params:
-            return set()
+            return set(), set()
 
         saved = (self.findings, self._reported, self._scopes)
         self.findings, self._reported = [], set()
@@ -359,9 +408,10 @@ class _TaintAnalyser:
             self.findings, self._reported, self._scopes = saved
 
         if not reached:
-            return set()
+            return set(), set()
         # Re-run per parameter to attribute the flow to specific positions.
         tainted_indices: set[int] = set()
+        tainted_names: set[str] = set()
         for index, param in enumerate(params):
             saved_inner = (self.findings, self._reported)
             self.findings, self._reported = [], set()
@@ -369,17 +419,20 @@ class _TaintAnalyser:
                 self._walk_body(func.body, {param})
                 if self.findings:
                     tainted_indices.add(index)
+                    tainted_names.add(param)
             finally:
                 self.findings, self._reported = saved_inner
-        return tainted_indices
+        return tainted_indices, tainted_names
 
     def visit(self, tree: ast.Module) -> list[DiagnosticFinding]:
         # Pass 1: which local functions forward a parameter into a sink?
         for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                indices = self._param_flow(node)
+                indices, names = self._param_flow(node)
                 if indices:
                     self._tainted_param_indices[node.name] = indices
+                if names:
+                    self._tainted_param_names[node.name] = names
 
         # Pass 2: intra-function flows plus call sites of the summarised functions.
         for node in tree.body:

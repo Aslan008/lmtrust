@@ -317,6 +317,12 @@ class SMTVerificationEngine:
         elif isinstance(var_name, (list, tuple)):
             if not var_name or any(not v or not isinstance(v, str) for v in var_name):
                 raise ValueError("var_name must contain non-empty strings")
+            if len(set(var_name)) != len(var_name):
+                raise ValueError(
+                    f"var_name contains duplicate variable names: {list(var_name)}. "
+                    f"Variable names in prove_equivalence must be distinct; duplicate names "
+                    f"force arguments to be identical and falsely constrain the equivalence check."
+                )
             var_names = list(var_name)
         else:
             raise ValueError("var_name must be a non-empty string or sequence of strings")

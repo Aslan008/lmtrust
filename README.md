@@ -60,6 +60,34 @@ up front instead of failing halfway:
 | `polish`, `heal`, `analyze`, `generate`, `run` | an OpenAI-compatible endpoint | exits with a clear `OPENAI_API_KEY not set` error — these are semantic operations with no offline substitute |
 | `prove` | `pip install lmtrust[prove]` (Z3, the default backend). A custom CDCL engine can still be used by pointing `LMTRUST_SMT_PATH` at it | reports the solver is missing and exits — it never claims a proof it did not perform |
 | `verify` | `mutmut` (Python), `dotnet-stryker`, `cargo-mutants`, or `mull` on `PATH` | exits with the missing-tool error |
+| `xray` | Python 3.12+ for Python targets (LMTrust itself still runs on 3.10+); a C/C++ compiler for C/C++ targets | `lmtrust xray` explains what is missing; `lmtrust run --full` skips the profile and finishes the rest of the pipeline |
+
+### Optional: xray performance profile
+
+xray is vendored with LMTrust but is **not part of the normal pipeline**. It
+measures where a program spends CPU, waiting and memory, then writes one
+self-contained HTML report plus JSON. It starts only when you ask for it:
+
+```bash
+# Explicit request: profile a script (options before TARGET, program args after --)
+lmtrust xray app.py -- --config prod.json
+lmtrust xray --mode auto --memory app.py
+
+# Add a profile to the full pipeline
+lmtrust run src/module.py --xray --xray-mode exact
+
+# Full run: verify, and profile only if the target is runnable and the
+# analysis contains performance-related blind spots (direction D9)
+lmtrust run src/module.py --full
+```
+
+`--xray` always runs the profiler. `--full` uses a conservative auto-policy: a
+library module with no entry point is never profiled, and a runnable script is
+profiled only when the analysis mentions performance or the source contains a
+hot-loop/allocation pattern. Nothing is launched implicitly without one of
+those flags. Artifacts default to `reports/xray/`; the compact hotspot table is
+embedded in the LMTrust markdown/JSON report while the full xray report stays
+in its own files.
 
 ### What `prove` guarantees, and what it does not
 
@@ -114,6 +142,9 @@ lmtrust coverage tests/test_mymodule.py
 
 # 7. Scaffold test skeletons from source (Python, C#, Rust, C++):
 lmtrust scaffold src/mymodule.py --layers L0,L1,L4,L9
+
+# 8. Optional runtime profile (xray; never started implicitly):
+lmtrust xray app.py -- --config prod.json
 ```
 
 ## What it is

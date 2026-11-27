@@ -162,23 +162,32 @@ def parse_pytest_output(output: str) -> PytestResult:
     """
     if output is None:
         raise TypeError('output must be a string, got None')
+    output = output.replace('\r\n', '\n').replace('\r', '\n')
     errors: list[PytestError] = []
     failed_count = 0
     passed_count = 0
     error_count = 0
 
     # ── Parse summary line (order-independent) ───────────────────────────
-    passed_match = _RE_PASSED.search(output)
-    if passed_match:
-        passed_count = int(passed_match.group(1))
+    # Prefer the pytest summary line ("... in 0.12s") so numbers mentioned in
+    # assertion tracebacks ("expected 99 passed") do not spoof test counts.
+    summary_lines = [
+        line for line in output.splitlines()
+        if re.search(r'\bin\s+(?:\d+h\s+)?(?:\d+m\s+)?\d+(?:\.\d+)?s\b', line)
+    ]
+    summary_text = summary_lines[-1] if summary_lines else output
 
-    failed_match = _RE_FAILED.search(output)
-    if failed_match:
-        failed_count = int(failed_match.group(1))
+    passed_matches = _RE_PASSED.findall(summary_text)
+    if passed_matches:
+        passed_count = int(passed_matches[-1])
 
-    error_match = _RE_ERRORS.search(output)
-    if error_match:
-        error_count = int(error_match.group(1))
+    failed_matches = _RE_FAILED.findall(summary_text)
+    if failed_matches:
+        failed_count = int(failed_matches[-1])
+
+    error_matches = _RE_ERRORS.findall(summary_text)
+    if error_matches:
+        error_count = int(error_matches[-1])
 
     # ── Parse ERROR entries from short summary ────────────────────────────
     for match in _RE_ERROR_LINE.finditer(output):

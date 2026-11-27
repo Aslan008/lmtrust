@@ -558,7 +558,6 @@ def _apply(source: str, mutant: Mutation) -> str | None:
     if index < 0 or index >= len(lines):
         return None
     line = lines[index]
-    start = mutant.column
     # The original text length is not stored, so re-derive the span by locating
     # the node again. Cheap and exact: regenerate from the AST.
     tree = ast.parse(source)
@@ -569,8 +568,15 @@ def _apply(source: str, mutant: Mutation) -> str | None:
             continue
         if not _single_line_span(node):
             continue
-        end = node.end_col_offset  # type: ignore[attr-defined]
-        if end is None or end > len(line):
+        end_offset = getattr(node, "end_col_offset", None)
+        if end_offset is None:
+            continue
+        try:
+            start = _char_offset(line, mutant.column)
+            end = _char_offset(line, end_offset)
+        except ValueError:
+            continue
+        if end < start or end > len(line):
             continue
         lines[index] = line[:start] + mutant.mutated + line[end:]
         return "".join(lines)

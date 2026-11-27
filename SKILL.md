@@ -1,9 +1,9 @@
 ---
 name: lmtrust
-description: Deep blind spot testing, logic audit, contract polish, and neuro-symbolic verification (Python, C#, Rust, C++) — систематический поиск скрытых дефектов, доказательство инвариантов через Physics-CDCL SMT solver, мутационная валидация (mutmut, Stryker, cargo-mutants, Mull) и runtime healing.
+description: Deep blind spot testing, logic audit, contract polish, neuro-symbolic verification (Python, C#, Rust, C++, Lean 4), and optional on-demand xray runtime profiling — систематический поиск скрытых дефектов, доказательство инвариантов через Physics-CDCL SMT solver и Lean 4 Kernel, мутационная валидация (mutmut, Stryker, cargo-mutants, Mull, Lean), runtime healing и профиль CPU/ожидания/памяти только по запросу или в полном прогоне.
 ---
 
-# LMTrust — Deep Blind Spot Testing & Quality Intelligence (Python, C#, Rust, C++)
+# LMTrust — Deep Blind Spot Testing & Quality Intelligence (Python, C#, Rust, C++, Lean 4)
 
 > Обычные тесты спрашивают: «Код делает то, что должен?»
 > **LMTrust спрашивает:** «Что код делает, чего НЕ должен? Какие неявные предположения он делает? Что происходит, когда они ломаются? Можно ли математически доказать отсутствие багов?»
@@ -23,8 +23,11 @@ description: Deep blind spot testing, logic audit, contract polish, and neuro-sy
 
 ## 🔑 Работа без API-ключей (агент, IDE, CI) — начни здесь
 
-Всё в этой таблице работает **офлайн**: ни ключа, ни сети, ни модели. Если ты
-агент без доступа к `OPENAI_API_KEY` — используй только эти команды.
+В LMTrust есть **два равноправных пути** для LLM-режимов (`analyze`, `map`, `generate`, `run`, `batch`, `polish`, `heal`, `review`):
+1. **Agent-LLM режим (по умолчанию без `OPENAI_API_KEY`):** если ключ и `--base-url` не заданы, основная LLM в IDE/агентской среде **сама выступает в роли LLM** — команда печатает точный `[SYSTEM PROMPT]` + `[USER PROMPT]` и завершается с кодом `0`, а агент возвращает свой ответ через `--response <file>` (или `--response -` из stdin). Ни ключ, ни пакет `openai` не нужны.
+2. **Внешний API (опционально):** если задан `OPENAI_API_KEY` или `--base-url` (Ollama / OpenAI / LM Studio), LMTrust автоматически делегирует вызов в API.
+
+Ниже — команды, которые работают полностью **офлайн** (без какой-либо LLM вообще):
 
 | Команда | Что даёт | Ключ |
 |---|---|---|
@@ -33,13 +36,18 @@ description: Deep blind spot testing, logic audit, contract polish, and neuro-sy
 | `lmtrust measure <path> -T tests --mutations` | Покрытие + мутационная оценка + диагноз разрыва между ними | — |
 | `lmtrust verify <file> --tests-dir tests` | Мутационная оценка одного модуля | — |
 | `lmtrust gate <path> -T tests --min-coverage 80 --max-high 0` | Вердикт для CI: exit 0 = pass, 1 = breach | — |
+| `lmtrust xray <script>` | Где программа реально тратит CPU/ожидание/память; HTML+JSON. Нужен Python 3.12+ | — |
 | `lmtrust coverage <test_file>` | Матрица 11 слоёв × 10 направлений по существующим тестам | — |
 | `lmtrust scaffold <file>` | Каркас тестов по AST-сигнатурам | — |
 
-Требуют ключ (`OPENAI_API_KEY` или `--base-url`): `analyze`, `map`, `generate`,
-`run`, `batch`, `polish`, `heal`, `review`. Без ключа они печатают
-`Error: OPENAI_API_KEY not set` и выходят с кодом 1. `audit` сам переключается на
-офлайн-режим.
+```bash
+# Пример Agent-LLM цикла без ключа (включая многошаговый run / generate / heal):
+lmtrust run src/module.py                           # 1. выводит промпт шага 1 (Analyze), exit 0
+lmtrust run src/module.py --prompt-out p1.txt       # (опц.) сохранить длинный промпт в файл без обрезания stdout
+lmtrust run src/module.py --response step1.json     # 2. сохраняет шаг 1 в сессию и выводит промпт шага 2 (Generate)
+lmtrust run src/module.py --response step2.py       # 3. воспроизводит шаг 1 из сессии, применяет шаг 2 и завершает пайплайн!
+```
+`audit` без ключа по умолчанию запускает быстрый статический `--offline` режим (для Agent-LLM аудита передайте `--emit-prompt` или `--response`).
 
 ### Порядок для агента
 
@@ -90,10 +98,11 @@ lmtrust measure <mod> -T <tests> --mutations   # 4. оценка обязана 
 | **Mode D: Self-Healing** | Замкнутый цикл устранения дефектов с песочницей | `lmtrust heal [--apply]` | Проверенный патч кода |
 | **Mode E: Formal Prove** | Доказательство инвариантов и Translation Validation через CDCL | `lmtrust prove` | 100% доказательство (UNSAT) или контрпример (SAT) |
 | **Mode F: Probe** | Исполняет функции на граничных входах: реальные падения и нарушения контракта. Без модели и ключей | `lmtrust probe --trust` | Воспроизводимые вызовы, которые падают |
+| **Mode G: X-Ray** | Профиль выполнения: CPU, ожидание, память и горячие строки. Только по запросу или в полном прогоне | `lmtrust xray` / `lmtrust run --xray` / `--full` | HTML-отчёт xray + секция в отчёте LMTrust |
 
 ---
 
-## 🌐 Мультиязычный стек (Python, C#, Rust, C++)
+## 🌐 Мультиязычный стек (Python, C#, Rust, C++, Lean 4)
 
 LMTrust автоматически определяет язык по расширению файла или опции `--language`:
 
@@ -103,6 +112,7 @@ LMTrust автоматически определяет язык по расши
 | **C#** | `.cs` | `dotnet test` (xUnit/NUnit) | `dotnet-stryker` | `lmtrust-csharp` (Roslyn) | `Physics-CDCL SMT` |
 | **Rust** | `.rs` | `cargo test` + `proptest` | `cargo-mutants` | `lmtrust-rust` (Syn) | `Physics-CDCL SMT` |
 | **C++** | `.cpp`, `.hpp`, `.cc`, `.h` | `GoogleTest` / `ctest` | `Mull` | `lmtrust-cpp` (Clang) | `Physics-CDCL SMT` |
+| **Lean 4** | `.lean` | `lake test` (`LSpec` / `SlimCheck`) | `lmtrust-lean-mutator` | Lean 4 AST | `Lean 4 Kernel (ITP)` + `Physics-CDCL SMT` |
 
 ---
 
@@ -118,14 +128,20 @@ lmtrust polish <file> [--focus contracts|idiomatic|performance] [--diff]
 # ── Mode D: Замкнутый цикл автоисправления дефектов ──────────────────────────
 lmtrust heal <file> [--apply] [--max-retries 3]
 
-# ── Mode E: Формальная верификация через Physics-CDCL SMT Решатель ───────────
-lmtrust prove <file> [--threads 8] [--bits 32]
+# ── Mode E: Формальная верификация через Lean 4 Kernel или CDCL SMT ───────────
+lmtrust prove <file> [--backend auto|smt|lean] [--threads 8] [--bits 32]
 
 # ── Diff-aware аудит изменений в PR / ветке ──────────────────────────────────
 lmtrust review [--against main] [--severity high] [--format markdown]
 
 # ── Mode A: Полный конвейер генерации Blind Spot тестов ──────────────────────
 lmtrust run <file> [--test-file <tests>] [--runtime-heal] [--verify]
+
+# ── Mode G: Профиль выполнения (xray — только по запросу) ────────────────────
+lmtrust xray <script> [--mode sample|auto|exact] [--memory] [-o reports/xray/report]
+lmtrust xray app.py -- --config prod.json       # аргументы программы — после --
+lmtrust run <file> --xray [--xray-mode exact]   # добавить профиль в конвейер
+lmtrust run <file> --full                       # verify + xray только если есть perf-слепые зоны
 
 # ── Каркас тестов на базе AST сигнатур ───────────────────────────────────────
 lmtrust scaffold <file> [-o <output_dir>] [--layers L0,L1,L2,L4,L9]
@@ -450,6 +466,12 @@ lmtrust probe --help   # probe есть только с 0.7.0
 | `lmtrust verify <file.py|file.cs>` | Шаг 4: запустить mutmut/stryker, показать kill score |
 | `lmtrust report <module>` | Шаг 5: сгенерировать отчёт |
 | `lmtrust scaffold <file.py|file.cs>` | Шаблоны тестов по сигнатурам функций |
+| `lmtrust xray <script>` | Профиль CPU/ожидания/памяти по строкам (Python 3.12+ / C++) |
+
+> **xray не запускается сам по себе.** Обычный `lmtrust run` его не трогает.
+> Явный запрос — `--xray`; полный прогон `--full` включает xray только для
+> runnable-скрипта и только при наличии performance-слепых зон (D9) или
+> горячих паттернов в исходнике. Артефакты по умолчанию — `reports/xray/`.
 
 > **💡 Поддержка языков:** Инструмент автоматически определяет язык по расширению файла (`.py` или `.cs`). Для C# исходников он прозрачно запускает парсер на базе Roslyn (`lmtrust-csharp`) и использует `.NET SDK` (`dotnet test`, `dotnet stryker`) на этапах генерации и верификации.
 
